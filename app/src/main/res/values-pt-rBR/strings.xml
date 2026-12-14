@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AkkuLog</string>
+
+    <string name="nav_overview">Visão geral</string>
+    <string name="nav_health">Saúde</string>
+    <string name="nav_actions">Ações</string>
+    <string name="nav_settings">Ajustes</string>
+
+    <string name="action_retry">Tentar novamente</string>
+    <string name="action_apply">Aplicar</string>
+    <string name="action_cancel">Cancelar</string>
+    <string name="action_back">Voltar</string>
+    <string name="action_grant">Conceder</string>
+    <string name="action_recheck">Verificar</string>
+    <string name="action_capture_now">Capturar agora</string>
+    <string name="action_load_demo">Carregar demo</string>
+    <string name="action_quick_brake">Freio de energia</string>
+    <string name="action_open_usage_access">Abrir acesso de uso</string>
+    <string name="action_export_csv">Exportar CSV</string>
+    <string name="action_export_json">Backup JSON</string>
+    <string name="action_restore_backup">Restaurar JSON</string>
+
+    <string name="mode_auto">Auto</string>
+    <string name="source_shizuku">Shizuku</string>
+    <string name="source_standard_api">API padrão</string>
+    <string name="last_snapshot_at">Captura %1$s</string>
+    <string name="last_snapshot_never">Sem capturas ainda</string>
+
+    <string name="state_loading_usage">Calculando consumo de longo prazo…</string>
+    <string name="state_error_title">Não foi possível carregar os dados</string>
+    <string name="state_empty_title">Nenhum consumo registrado</string>
+    <string name="state_empty_subtitle">Capture agora ou carregue dados de exemplo para explorar gráficos e referências.</string>
+
+    <string name="eta_card_title">Estimativa de autonomia</string>
+    <string name="eta_remaining_title">Autonomia estimada · %1$d%%</string>
+    <string name="eta_duration_clock">%1$s · até ~%2$s</string>
+    <string name="eta_charging_header">Carregando · %1$d%%</string>
+    <string name="eta_until_80">80%%: %1$s (%2$s)</string>
+    <string name="eta_until_100">100%%: %1$s (%2$s)</string>
+    <string name="eta_reached_80">80% atingido</string>
+    <string name="eta_mode_live">Ao vivo</string>
+    <string name="eta_mode_mix">Mix diário</string>
+    <string name="eta_mode_standby">Repouso</string>
+
+    <string name="metric_sot">Tempo de tela</string>
+    <string name="metric_screen_off_drain">Tela desligada</string>
+    <string name="context_on_battery">Na bateria</string>
+    <string name="context_on_charger">No carregador</string>
+    <string name="range_today">Hoje</string>
+    <string name="range_7d">7 dias</string>
+    <string name="range_30d">30 dias</string>
+    <string name="range_all">Tudo</string>
+    <string name="range_custom">Personalizado</string>
+    <string name="filter_all">Todos</string>
+    <string name="filter_foreground">Primeiro plano</string>
+    <string name="filter_background">Segundo plano</string>
+    <string name="filter_wifi">Wi-Fi</string>
+    <string name="filter_mobile">Móvel</string>
+    <string name="overview_chart_title">Tendência diária de consumo</string>
+    <string name="overview_top_apps">Principais apps</string>
+    <string name="unit_mah">mAh</string>
+    <string name="sort_mah">Por mAh</string>
+    <string name="sort_time">Por tempo</string>
+    <string name="sort_bg_share">Por % 2.º plano</string>
+    <string name="sort_rate">Por mAh/h</string>
+    <string name="bg_share_format">%1$d%% em segundo plano</string>
+    <string name="badge_uninstalled">Desinstalado</string>
+
+    <string name="anomaly_since_update">+%1$d%% desde a v%2$s</string>
+    <string name="anomaly_above_baseline">+%1$d%% acima da mediana de 30 dias</string>
+
+    <string name="detail_lifetime_title">Total desde o início</string>
+    <string name="detail_fg_rate">Taxa em primeiro plano</string>
+    <string name="detail_bg_share">Fração em segundo plano</string>
+    <string name="detail_fg_bg_time">Tempo PP / SP</string>
+    <string name="detail_wifi_mobile_split">Wi-Fi / Móvel</string>
+    <string name="detail_on_charger_total">Carregando: %1$s</string>
+    <string name="detail_baseline_title">Linha de base e categoria</string>
+    <string name="detail_baseline_category_hint">Referência da categoria dia 1: ~%1$s</string>
+    <string name="detail_baseline_personal_hint">Mediana 30 dias: %1$s (Wi-Fi) · %2$s (Móvel) · %3$s/dia em 2.º plano</string>
+    <string name="detail_long_term_chart">Histórico de longo prazo</string>
+    <string name="detail_update_history">Histórico de atualizações</string>
+    <string name="detail_no_updates_title">Nenhuma atualização registrada</string>
+    <string name="detail_no_updates_subtitle">Mudanças de versão aparecerão aqui automaticamente.</string>
+
+    <string name="health_capacity_title">Saúde estimada da bateria</string>
+    <string name="health_cycles">Ciclos de carga</string>
+    <string name="health_temp_now">Temperatura</string>
+    <string name="health_context_split_title">Contexto energético total</string>
+    <string name="health_temp_trend">Tendência térmica</string>
+    <string name="health_charging_sessions">Sessões de carga</string>
+    <string name="health_no_sessions_title">Nenhuma sessão ainda</string>
+    <string name="health_no_sessions_subtitle">Conecte o carregador para registrar capacidade e temperatura.</string>
+
+    <string name="actions_shizuku_inactive_title">Shizuku inativo</string>
+    <string name="actions_shizuku_inactive_desc">Inicie o Shizuku para métricas exatas e ações de economia sem root.</string>
+    <string name="actions_profiles_title">Perfis de energia</string>
+    <string name="actions_capabilities_title">Verificação de recursos</string>
+    <string name="status_supported">Suportado</string>
+    <string name="status_unsupported">Não suportado</string>
+    <string name="brake_sheet_title">Freio · %1$s</string>
+    <string name="brake_shizuku_required">É necessária permissão do Shizuku.</string>
+    <string name="action_force_stop">Forçar parada</string>
+    <string name="action_bucket_rare">Bucket: Raro</string>
+    <string name="action_bucket_restricted">Bucket: Restrito</string>
+    <string name="action_restrict_bg">Restringir segundo plano</string>
+
+    <string name="settings_data_source_title">Fonte e intervalo</string>
+    <string name="settings_shizuku_status">Status Shizuku: %1$s</string>
+    <string name="settings_snapshot_interval">Intervalo: a cada %1$d min</string>
+    <string name="settings_shizuku_actions_title">Ações Shizuku</string>
+    <string name="settings_system_ui_title">Notificações, Bloco e Tema</string>
+    <string name="settings_live_charging_notif">Notificação de carga ao vivo</string>
+    <string name="settings_live_updates_active">Live Updates do Android 16 ativo</string>
+    <string name="settings_live_updates_fallback">Live Updates desativado; usando notificação contínua</string>
+    <string name="settings_live_updates_legacy">Notificação contínua de progresso ativa</string>
+    <string name="settings_anomaly_alerts">Alertas de anomalia</string>
+    <string name="settings_anomaly_alerts_desc">Avisar quando um app exceder a mediana de 30 dias</string>
+    <string name="settings_tile_opens_app">Bloco rápido abre o app</string>
+    <string name="settings_tile_opens_app_desc">Desativado: tocar alterna o modo ETA</string>
+    <string name="settings_amoled_black">Preto puro AMOLED</string>
+    <string name="settings_amoled_black_desc">Superfícies preto puro no tema escuro</string>
+    <string name="settings_data_language_title">Exportar, backup e idioma</string>
+    <string name="settings_language">Idioma do app</string>
+    <string name="lang_system_default">Padrão do sistema</string>
+
+    <string name="notif_channel_charging_name">Carga ao vivo</string>
+    <string name="notif_channel_charging_desc">Mostra progresso, ETA 80%/100% e potência</string>
+    <string name="notif_channel_anomaly_name">Alertas de consumo</string>
+    <string name="notif_channel_anomaly_desc">Notifica consumo acima da linha de base</string>
+    <string name="notif_charging_title">Carregando · %1$d%%</string>
+    <string name="notif_eta_80_short">80%% ~%1$s</string>
+    <string name="notif_eta_100_short">100%% ~%1$s</string>
+    <string name="notif_charged_full">Carregado</string>
+    <string name="notif_anomaly_title">Alto consumo: %1$s</string>
+    <string name="tile_eta_label">ETA Bateria</string>
+    <string name="tile_eta_until">Até ~%1$s</string>
+    <string name="tile_eta_no_data">Toque para medir</string>
+
+    <plurals name="days_tracked_count">
+        <item quantity="one">%1$d dia registrado</item>
+        <item quantity="other">%1$d dias registrados</item>
+    </plurals>
+</resources>

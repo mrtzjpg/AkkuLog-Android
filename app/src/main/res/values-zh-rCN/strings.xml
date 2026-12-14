@@ -1,0 +1,144 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AkkuLog</string>
+
+    <string name="nav_overview">概览</string>
+    <string name="nav_health">健康</string>
+    <string name="nav_actions">操作</string>
+    <string name="nav_settings">设置</string>
+
+    <string name="action_retry">重试</string>
+    <string name="action_apply">应用</string>
+    <string name="action_cancel">取消</string>
+    <string name="action_back">返回</string>
+    <string name="action_grant">授权</string>
+    <string name="action_recheck">重新检查</string>
+    <string name="action_capture_now">立即采集快照</string>
+    <string name="action_load_demo">加载示例数据</string>
+    <string name="action_quick_brake">省电限制</string>
+    <string name="action_open_usage_access">打开使用情况访问权限</string>
+    <string name="action_export_csv">导出 CSV</string>
+    <string name="action_export_json">备份 JSON</string>
+    <string name="action_restore_backup">恢复 JSON</string>
+
+    <string name="mode_auto">自动</string>
+    <string name="source_shizuku">Shizuku</string>
+    <string name="source_standard_api">标准 API</string>
+    <string name="last_snapshot_at">快照 %1$s</string>
+    <string name="last_snapshot_never">暂无快照</string>
+
+    <string name="state_loading_usage">正在计算长期电池消耗…</string>
+    <string name="state_error_title">无法加载电池数据</string>
+    <string name="state_empty_title">尚无用电记录</string>
+    <string name="state_empty_subtitle">立即采集一次快照，或加载示例历史以查看图表、基线和充电记录。</string>
+
+    <string name="eta_card_title">预计剩余续航</string>
+    <string name="eta_remaining_title">预计续航 · %1$d%%</string>
+    <string name="eta_duration_clock">%1$s · 约至 %2$s</string>
+    <string name="eta_charging_header">正在充电 · %1$d%%</string>
+    <string name="eta_until_80">80%%：%1$s（%2$s）</string>
+    <string name="eta_until_100">100%%：%1$s（%2$s）</string>
+    <string name="eta_reached_80">已达 80%</string>
+    <string name="eta_mode_live">实时</string>
+    <string name="eta_mode_mix">日常混合</string>
+    <string name="eta_mode_standby">纯待机</string>
+
+    <string name="metric_sot">亮屏时间</string>
+    <string name="metric_screen_off_drain">息屏耗电</string>
+    <string name="context_on_battery">使用电池</string>
+    <string name="context_on_charger">连接充电器</string>
+    <string name="range_today">今天</string>
+    <string name="range_7d">7 天</string>
+    <string name="range_30d">30 天</string>
+    <string name="range_all">全部</string>
+    <string name="range_custom">自定义</string>
+    <string name="filter_all">全部</string>
+    <string name="filter_foreground">前台</string>
+    <string name="filter_background">后台</string>
+    <string name="filter_wifi">WLAN</string>
+    <string name="filter_mobile">移动网络</string>
+    <string name="overview_chart_title">每日耗电趋势</string>
+    <string name="overview_top_apps">耗电应用排行</string>
+    <string name="unit_mah">mAh</string>
+    <string name="sort_mah">按 mAh</string>
+    <string name="sort_time">按时长</string>
+    <string name="sort_bg_share">按后台占比</string>
+    <string name="sort_rate">按 mAh/h</string>
+    <string name="bg_share_format">后台占比 %1$d%%</string>
+    <string name="badge_uninstalled">已卸载</string>
+
+    <string name="anomaly_since_update">自更新至 v%2$s 后 +%1$d%%</string>
+    <string name="anomaly_above_baseline">高于 30 天基线 +%1$d%%</string>
+
+    <string name="detail_lifetime_title">自安装以来的总消耗</string>
+    <string name="detail_fg_rate">前台功耗</string>
+    <string name="detail_bg_share">后台占比</string>
+    <string name="detail_fg_bg_time">前台 / 后台时长</string>
+    <string name="detail_wifi_mobile_split">WLAN / 移动网络</string>
+    <string name="detail_on_charger_total">充电期间：%1$s</string>
+    <string name="detail_baseline_title">个人基线与类别基准</string>
+    <string name="detail_baseline_category_hint">首日类别基准：约 %1$s 前台</string>
+    <string name="detail_baseline_personal_hint">30 天中位数：%1$s（WLAN）· %2$s（移动）· 后台 %3$s/天</string>
+    <string name="detail_long_term_chart">长期变化趋势</string>
+    <string name="detail_update_history">应用更新记录</string>
+    <string name="detail_no_updates_title">暂无更新记录</string>
+    <string name="detail_no_updates_subtitle">应用更新后将自动在此显示版本变更。</string>
+
+    <string name="health_capacity_title">电池健康度估算</string>
+    <string name="health_cycles">充电循环</string>
+    <string name="health_temp_now">当前温度</string>
+    <string name="health_context_split_title">全周期用电场景对比</string>
+    <string name="health_temp_trend">温度变化趋势</string>
+    <string name="health_charging_sessions">充电记录</string>
+    <string name="health_no_sessions_title">暂无充电记录</string>
+    <string name="health_no_sessions_subtitle">插入充电器后将自动记录容量与温度日志。</string>
+
+    <string name="actions_shizuku_inactive_title">Shizuku 未运行</string>
+    <string name="actions_shizuku_inactive_desc">启动 Shizuku 以读取精确 batterystats 数据并启用免 Root 省电限制。</string>
+    <string name="actions_profiles_title">省电情景模式</string>
+    <string name="actions_capabilities_title">设备能力检查</string>
+    <string name="status_supported">支持</string>
+    <string name="status_unsupported">不支持</string>
+    <string name="brake_sheet_title">应用限制 · %1$s</string>
+    <string name="brake_shizuku_required">执行省电操作需要 Shizuku 权限。</string>
+    <string name="action_force_stop">强行停止应用</string>
+    <string name="action_bucket_rare">待机分组：极少使用</string>
+    <string name="action_bucket_restricted">待机分组：受限</string>
+    <string name="action_restrict_bg">限制后台运行</string>
+
+    <string name="settings_data_source_title">数据源与采集间隔</string>
+    <string name="settings_shizuku_status">Shizuku 状态：%1$s</string>
+    <string name="settings_snapshot_interval">快照间隔：每 %1$d 分钟</string>
+    <string name="settings_shizuku_actions_title">Shizuku 省电操作</string>
+    <string name="settings_system_ui_title">通知、磁贴与外观</string>
+    <string name="settings_live_charging_notif">实时充电通知</string>
+    <string name="settings_live_updates_active">Android 16 实时更新已启用</string>
+    <string name="settings_live_updates_fallback">实时更新未开启，使用常驻进度通知</string>
+    <string name="settings_live_updates_legacy">常驻进度通知已启用</string>
+    <string name="settings_anomaly_alerts">异常耗电提醒</string>
+    <string name="settings_anomaly_alerts_desc">当应用耗电显著高于 30 天中位数时发送提醒</string>
+    <string name="settings_tile_opens_app">快捷磁贴直接打开应用</string>
+    <string name="settings_tile_opens_app_desc">关闭时点击磁贴将切换续航预估模式</string>
+    <string name="settings_amoled_black">AMOLED 纯黑模式</string>
+    <string name="settings_amoled_black_desc">在深色主题下使用纯黑背景</string>
+    <string name="settings_data_language_title">导出、备份与语言</string>
+    <string name="settings_language">应用语言</string>
+    <string name="lang_system_default">跟随系统</string>
+
+    <string name="notif_channel_charging_name">实时充电更新</string>
+    <string name="notif_channel_charging_desc">显示充电进度、充至 80%/100% 预计时间与功率</string>
+    <string name="notif_channel_anomaly_name">异常耗电告警</string>
+    <string name="notif_channel_anomaly_desc">在应用耗电明显超出基线时通知</string>
+    <string name="notif_charging_title">充电中 · %1$d%%</string>
+    <string name="notif_eta_80_short">80%% 约 %1$s</string>
+    <string name="notif_eta_100_short">100%% 约 %1$s</string>
+    <string name="notif_charged_full">已充满</string>
+    <string name="notif_anomaly_title">耗电异常：%1$s</string>
+    <string name="tile_eta_label">预计续航</string>
+    <string name="tile_eta_until">约至 %1$s</string>
+    <string name="tile_eta_no_data">点击测量</string>
+
+    <plurals name="days_tracked_count">
+        <item quantity="other">已记录 %1$d 天</item>
+    </plurals>
+</resources>

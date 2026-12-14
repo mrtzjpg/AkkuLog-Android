@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AkkuLog</string>
+
+    <string name="nav_overview">Übersicht</string>
+    <string name="nav_health">Gesundheit</string>
+    <string name="nav_actions">Aktionen</string>
+    <string name="nav_settings">Einstellungen</string>
+
+    <string name="action_retry">Erneut versuchen</string>
+    <string name="action_apply">Anwenden</string>
+    <string name="action_cancel">Abbrechen</string>
+    <string name="action_back">Zurück</string>
+    <string name="action_grant">Freigeben</string>
+    <string name="action_recheck">Neu prüfen</string>
+    <string name="action_capture_now">Snapshot erfassen</string>
+    <string name="action_load_demo">Demo-Daten laden</string>
+    <string name="action_quick_brake">App-Bremse</string>
+    <string name="action_open_usage_access">Nutzungszugriff öffnen</string>
+    <string name="action_export_csv">CSV exportieren</string>
+    <string name="action_export_json">JSON-Backup</string>
+    <string name="action_restore_backup">JSON wiederherstellen</string>
+
+    <string name="mode_auto">Auto</string>
+    <string name="source_shizuku">Shizuku</string>
+    <string name="source_standard_api">Standard-API</string>
+    <string name="last_snapshot_at">Snapshot %1$s</string>
+    <string name="last_snapshot_never">Noch kein Snapshot</string>
+
+    <string name="state_loading_usage">Langzeit-Akkuverbrauch wird berechnet…</string>
+    <string name="state_error_title">Akkudaten konnten nicht geladen werden</string>
+    <string name="state_empty_title">Noch kein Verbrauch aufgezeichnet</string>
+    <string name="state_empty_subtitle">Erfasse jetzt einen Snapshot oder lade Beispieldaten, um Charts, Baselines und Ladeverläufe zu testen.</string>
+
+    <string name="eta_card_title">Geschätzte Restlaufzeit</string>
+    <string name="eta_remaining_title">Restlaufzeit · %1$d%%</string>
+    <string name="eta_duration_clock">%1$s · bis ~%2$s</string>
+    <string name="eta_charging_header">Lädt · %1$d%%</string>
+    <string name="eta_until_80">80%%: %1$s (%2$s)</string>
+    <string name="eta_until_100">100%%: %1$s (%2$s)</string>
+    <string name="eta_reached_80">80% erreicht</string>
+    <string name="eta_mode_live">Live</string>
+    <string name="eta_mode_mix">Alltagsmix</string>
+    <string name="eta_mode_standby">Standby</string>
+
+    <string name="metric_sot">Bildschirmzeit</string>
+    <string name="metric_screen_off_drain">Screen-Off-Drain</string>
+    <string name="context_on_battery">Auf Akku</string>
+    <string name="context_on_charger">Am Ladegerät</string>
+    <string name="range_today">Heute</string>
+    <string name="range_7d">7 Tage</string>
+    <string name="range_30d">30 Tage</string>
+    <string name="range_all">Gesamt</string>
+    <string name="range_custom">Benutzerdefiniert</string>
+    <string name="filter_all">Alle</string>
+    <string name="filter_foreground">Vordergrund</string>
+    <string name="filter_background">Hintergrund</string>
+    <string name="filter_wifi">WLAN</string>
+    <string name="filter_mobile">Mobilfunk</string>
+    <string name="overview_chart_title">Täglicher Verbrauchsverlauf</string>
+    <string name="overview_top_apps">Top-Apps</string>
+    <string name="unit_mah">mAh</string>
+    <string name="sort_mah">Nach mAh</string>
+    <string name="sort_time">Nach Zeit</string>
+    <string name="sort_bg_share">Nach Hintergrund-%</string>
+    <string name="sort_rate">Nach mAh/h</string>
+    <string name="bg_share_format">%1$d%% Hintergrund</string>
+    <string name="badge_uninstalled">Deinstalliert</string>
+
+    <string name="anomaly_since_update">+%1$d%% seit Update auf v%2$s</string>
+    <string name="anomaly_above_baseline">+%1$d%% über 30-Tage-Baseline</string>
+
+    <string name="detail_lifetime_title">Gesamt seit Erfassungsbeginn</string>
+    <string name="detail_fg_rate">Vordergrund-Rate</string>
+    <string name="detail_bg_share">Hintergrund-Anteil</string>
+    <string name="detail_fg_bg_time">VG- / HG-Zeit</string>
+    <string name="detail_wifi_mobile_split">WLAN / Mobilfunk</string>
+    <string name="detail_on_charger_total">Am Ladegerät: %1$s</string>
+    <string name="detail_baseline_title">Baseline &amp; Benchmark</string>
+    <string name="detail_baseline_category_hint">Tag-1-Kategorie-Benchmark: ~%1$s Vordergrund</string>
+    <string name="detail_baseline_personal_hint">30-Tage-Median: %1$s (WLAN) · %2$s (Mobil) · %3$s/Tag Hintergrund</string>
+    <string name="detail_long_term_chart">Langzeit-Verlauf</string>
+    <string name="detail_update_history">App-Update-Historie</string>
+    <string name="detail_no_updates_title">Keine Updates erfasst</string>
+    <string name="detail_no_updates_subtitle">Versionsänderungen erscheinen hier automatisch nach App-Updates.</string>
+
+    <string name="health_capacity_title">Geschätzte Akkugesundheit</string>
+    <string name="health_cycles">Ladezyklen</string>
+    <string name="health_temp_now">Temperatur</string>
+    <string name="health_context_split_title">Gesamte Energiebilanz</string>
+    <string name="health_temp_trend">Temperaturverlauf</string>
+    <string name="health_charging_sessions">Ladevorgänge</string>
+    <string name="health_no_sessions_title">Noch keine Ladevorgänge</string>
+    <string name="health_no_sessions_subtitle">Stecke ein Ladegerät an, um Kapazitäts- und Temperaturdaten zu protokollieren.</string>
+
+    <string name="actions_shizuku_inactive_title">Shizuku nicht aktiv</string>
+    <string name="actions_shizuku_inactive_desc">Starte Shizuku für exakte batterystats-Werte und Energieaktionen ohne Root.</string>
+    <string name="actions_profiles_title">Energieprofile</string>
+    <string name="actions_capabilities_title">Geräte-Capability-Check</string>
+    <string name="status_supported">Unterstützt</string>
+    <string name="status_unsupported">Nicht unterstützt</string>
+    <string name="brake_sheet_title">App-Bremse · %1$s</string>
+    <string name="brake_shizuku_required">Für Energieaktionen ist die Shizuku-Berechtigung erforderlich.</string>
+    <string name="action_force_stop">App sofort beenden</string>
+    <string name="action_bucket_rare">Bucket: Selten</string>
+    <string name="action_bucket_restricted">Bucket: Eingeschränkt</string>
+    <string name="action_restrict_bg">Hintergrundausführung einschränken</string>
+
+    <string name="settings_data_source_title">Datenquelle &amp; Intervall</string>
+    <string name="settings_shizuku_status">Shizuku-Status: %1$s</string>
+    <string name="settings_snapshot_interval">Snapshot-Intervall: alle %1$d Min.</string>
+    <string name="settings_shizuku_actions_title">Shizuku-Energieaktionen</string>
+    <string name="settings_system_ui_title">Benachrichtigungen, Tile &amp; Design</string>
+    <string name="settings_live_charging_notif">Live-Ladebenachrichtigung</string>
+    <string name="settings_live_updates_active">Android 16 Live Updates aktiv</string>
+    <string name="settings_live_updates_fallback">Live Updates deaktiviert; Ongoing-Fallback aktiv</string>
+    <string name="settings_live_updates_legacy">Laufende Fortschrittsbenachrichtigung aktiv</string>
+    <string name="settings_anomaly_alerts">Anomalie-Benachrichtigungen</string>
+    <string name="settings_anomaly_alerts_desc">Warnen, wenn eine App ihren 30-Tage-Median überschreitet</string>
+    <string name="settings_tile_opens_app">QS-Tile öffnet App</string>
+    <string name="settings_tile_opens_app_desc">Aus: Tippen wechselt ETA-Modus</string>
+    <string name="settings_amoled_black">AMOLED-Tiefschwarz</string>
+    <string name="settings_amoled_black_desc">Reines Schwarz im dunklen Design</string>
+    <string name="settings_data_language_title">Export, Backup &amp; Sprache</string>
+    <string name="settings_language">App-Sprache</string>
+    <string name="lang_system_default">Systemstandard</string>
+
+    <string name="notif_channel_charging_name">Live-Ladeupdates</string>
+    <string name="notif_channel_charging_desc">Zeigt Ladefortschritt, ETA bis 80%/100% und Ladeleistung</string>
+    <string name="notif_channel_anomaly_name">Akku-Anomalie-Warnungen</string>
+    <string name="notif_channel_anomaly_desc">Warnt bei ungewöhnlich hohem App-Verbrauch</string>
+    <string name="notif_charging_title">Lädt · %1$d%%</string>
+    <string name="notif_eta_80_short">80%% ~%1$s</string>
+    <string name="notif_eta_100_short">100%% ~%1$s</string>
+    <string name="notif_charged_full">Geladen</string>
+    <string name="notif_anomaly_title">Hoher Akkuverbrauch: %1$s</string>
+    <string name="tile_eta_label">Akku-ETA</string>
+    <string name="tile_eta_until">Bis ~%1$s</string>
+    <string name="tile_eta_no_data">Zum Messen tippen</string>
+
+    <plurals name="days_tracked_count">
+        <item quantity="one">%1$d Tag erfasst</item>
+        <item quantity="other">%1$d Tage erfasst</item>
+    </plurals>
+</resources>

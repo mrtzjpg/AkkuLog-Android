@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AkkuLog</string>
+
+    <!-- Navigation -->
+    <string name="nav_overview">Overview</string>
+    <string name="nav_health">Health</string>
+    <string name="nav_actions">Actions</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Common Actions -->
+    <string name="action_retry">Retry</string>
+    <string name="action_apply">Apply</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_back">Back</string>
+    <string name="action_grant">Grant</string>
+    <string name="action_recheck">Re-check</string>
+    <string name="action_capture_now">Capture snapshot</string>
+    <string name="action_load_demo">Load demo data</string>
+    <string name="action_quick_brake">Power brake</string>
+    <string name="action_open_usage_access">Open Usage Access settings</string>
+    <string name="action_export_csv">Export CSV</string>
+    <string name="action_export_json">Backup JSON</string>
+    <string name="action_restore_backup">Restore JSON</string>
+
+    <!-- Provider Sources -->
+    <string name="mode_auto">Auto</string>
+    <string name="source_shizuku">Shizuku</string>
+    <string name="source_standard_api">Standard API</string>
+    <string name="last_snapshot_at">Snapshot %1$s</string>
+    <string name="last_snapshot_never">No snapshot yet</string>
+
+    <!-- States -->
+    <string name="state_loading_usage">Calculating long-term battery usage…</string>
+    <string name="state_error_title">Could not load battery data</string>
+    <string name="state_empty_title">No usage recorded yet</string>
+    <string name="state_empty_subtitle">Capture a snapshot now or load sample history to explore charts, baselines, and charging logs.</string>
+
+    <!-- ETA & Charging -->
+    <string name="eta_card_title">Remaining battery estimate</string>
+    <string name="eta_remaining_title">Estimated runtime · %1$d%%</string>
+    <string name="eta_duration_clock">%1$s · until ~%2$s</string>
+    <string name="eta_charging_header">Charging · %1$d%%</string>
+    <string name="eta_until_80">80%%: %1$s (%2$s)</string>
+    <string name="eta_until_100">100%%: %1$s (%2$s)</string>
+    <string name="eta_reached_80">80% reached</string>
+    <string name="eta_mode_live">Live</string>
+    <string name="eta_mode_mix">Daily Mix</string>
+    <string name="eta_mode_standby">Standby</string>
+
+    <!-- Overview & Filters -->
+    <string name="metric_sot">Screen-on time</string>
+    <string name="metric_screen_off_drain">Screen-off drain</string>
+    <string name="context_on_battery">On battery</string>
+    <string name="context_on_charger">On charger</string>
+    <string name="range_today">Today</string>
+    <string name="range_7d">7 days</string>
+    <string name="range_30d">30 days</string>
+    <string name="range_all">All time</string>
+    <string name="range_custom">Custom</string>
+    <string name="filter_all">All</string>
+    <string name="filter_foreground">Foreground</string>
+    <string name="filter_background">Background</string>
+    <string name="filter_wifi">Wi-Fi</string>
+    <string name="filter_mobile">Mobile</string>
+    <string name="overview_chart_title">Daily consumption trend</string>
+    <string name="overview_top_apps">Top apps</string>
+    <string name="unit_mah">mAh</string>
+    <string name="sort_mah">By mAh</string>
+    <string name="sort_time">By time</string>
+    <string name="sort_bg_share">By background %</string>
+    <string name="sort_rate">By mAh/h</string>
+    <string name="bg_share_format">%1$d%% background</string>
+    <string name="badge_uninstalled">Uninstalled</string>
+
+    <!-- Anomalies -->
+    <string name="anomaly_since_update">+%1$d%% since update to v%2$s</string>
+    <string name="anomaly_above_baseline">+%1$d%% above 30-day baseline</string>
+
+    <!-- App Detail -->
+    <string name="detail_lifetime_title">Total since tracking started</string>
+    <string name="detail_fg_rate">Foreground rate</string>
+    <string name="detail_bg_share">Background share</string>
+    <string name="detail_fg_bg_time">FG / BG time</string>
+    <string name="detail_wifi_mobile_split">Wi-Fi / Mobile</string>
+    <string name="detail_on_charger_total">While charging: %1$s</string>
+    <string name="detail_baseline_title">Baseline &amp; Benchmark</string>
+    <string name="detail_baseline_category_hint">Day-1 category benchmark: ~%1$s foreground</string>
+    <string name="detail_baseline_personal_hint">30-day median: %1$s (Wi-Fi) · %2$s (Mobile) · %3$s/day background</string>
+    <string name="detail_long_term_chart">Long-term history</string>
+    <string name="detail_update_history">App update history</string>
+    <string name="detail_no_updates_title">No updates recorded</string>
+    <string name="detail_no_updates_subtitle">App version changes will appear here automatically after updates.</string>
+
+    <!-- Health -->
+    <string name="health_capacity_title">Estimated battery health</string>
+    <string name="health_cycles">Charge cycles</string>
+    <string name="health_temp_now">Temperature</string>
+    <string name="health_context_split_title">Lifetime power context</string>
+    <string name="health_temp_trend">Temperature trend</string>
+    <string name="health_charging_sessions">Charging sessions</string>
+    <string name="health_no_sessions_title">No charging sessions yet</string>
+    <string name="health_no_sessions_subtitle">Plug in your charger to record capacity and thermal logs.</string>
+
+    <!-- Actions & Brake Sheet -->
+    <string name="actions_shizuku_inactive_title">Shizuku not active</string>
+    <string name="actions_shizuku_inactive_desc">Start Shizuku to unlock exact batterystats metrics and non-root power brake actions.</string>
+    <string name="actions_profiles_title">Power profiles</string>
+    <string name="actions_capabilities_title">Device capability check</string>
+    <string name="status_supported">Supported</string>
+    <string name="status_unsupported">Unsupported</string>
+    <string name="brake_sheet_title">Power brake · %1$s</string>
+    <string name="brake_shizuku_required">Shizuku permission is required to execute power actions.</string>
+    <string name="action_force_stop">Force stop app</string>
+    <string name="action_bucket_rare">Bucket: Rare</string>
+    <string name="action_bucket_restricted">Bucket: Restricted</string>
+    <string name="action_restrict_bg">Restrict background execution</string>
+
+    <!-- Settings -->
+    <string name="settings_data_source_title">Data source &amp; interval</string>
+    <string name="settings_shizuku_status">Shizuku status: %1$s</string>
+    <string name="settings_snapshot_interval">Snapshot interval: every %1$d min</string>
+    <string name="settings_shizuku_actions_title">Shizuku power actions</string>
+    <string name="settings_system_ui_title">Notifications, Tile &amp; Theme</string>
+    <string name="settings_live_charging_notif">Live charging notification</string>
+    <string name="settings_live_updates_active">Android 16 Live Updates active</string>
+    <string name="settings_live_updates_fallback">Promoted Live Updates disabled; using ongoing fallback</string>
+    <string name="settings_live_updates_legacy">Ongoing progress notification active</string>
+    <string name="settings_anomaly_alerts">Anomaly notifications</string>
+    <string name="settings_anomaly_alerts_desc">Alert when an app exceeds its 30-day median baseline</string>
+    <string name="settings_tile_opens_app">QS Tile opens app</string>
+    <string name="settings_tile_opens_app_desc">Off: tapping tile cycles ETA mode</string>
+    <string name="settings_amoled_black">AMOLED pitch black</string>
+    <string name="settings_amoled_black_desc">Pure black surfaces in dark theme</string>
+    <string name="settings_data_language_title">Export, backup &amp; language</string>
+    <string name="settings_language">App language</string>
+    <string name="lang_system_default">System default</string>
+
+    <!-- Notifications & QS Tile -->
+    <string name="notif_channel_charging_name">Charging Live Updates</string>
+    <string name="notif_channel_charging_desc">Shows charging progress, ETA to 80%/100%, and power</string>
+    <string name="notif_channel_anomaly_name">Battery Drain Alerts</string>
+    <string name="notif_channel_anomaly_desc">Notifies when an app drains significantly more than its baseline</string>
+    <string name="notif_charging_title">Charging · %1$d%%</string>
+    <string name="notif_eta_80_short">80%% ~%1$s</string>
+    <string name="notif_eta_100_short">100%% ~%1$s</string>
+    <string name="notif_charged_full">Charged</string>
+    <string name="notif_anomaly_title">High battery drain: %1$s</string>
+    <string name="tile_eta_label">Battery ETA</string>
+    <string name="tile_eta_until">Until ~%1$s</string>
+    <string name="tile_eta_no_data">Tap to measure</string>
+
+    <plurals name="days_tracked_count">
+        <item quantity="one">%1$d day tracked</item>
+        <item quantity="other">%1$d days tracked</item>
+    </plurals>
+</resources>

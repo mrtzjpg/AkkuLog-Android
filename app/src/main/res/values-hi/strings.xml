@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AkkuLog</string>
+
+    <string name="nav_overview">सारांश</string>
+    <string name="nav_health">स्वास्थ्य</string>
+    <string name="nav_actions">क्रियाएँ</string>
+    <string name="nav_settings">सेटिंग्स</string>
+
+    <string name="action_retry">पुनः प्रयास</string>
+    <string name="action_apply">लागू करें</string>
+    <string name="action_cancel">रद्द करें</string>
+    <string name="action_back">वापस</string>
+    <string name="action_grant">अनुमति दें</string>
+    <string name="action_recheck">फिर जाँचें</string>
+    <string name="action_capture_now">स्नैपशॉट लें</string>
+    <string name="action_load_demo">डेमो डेटा लोड करें</string>
+    <string name="action_quick_brake">पावर ब्रेक</string>
+    <string name="action_open_usage_access">उपयोग एक्सेस खोलें</string>
+    <string name="action_export_csv">CSV निर्यात</string>
+    <string name="action_export_json">JSON बैकअप</string>
+    <string name="action_restore_backup">JSON पुनर्स्थापित</string>
+
+    <string name="mode_auto">ऑटो</string>
+    <string name="source_shizuku">Shizuku</string>
+    <string name="source_standard_api">स्टैंडर्ड API</string>
+    <string name="last_snapshot_at">स्नैपशॉट %1$s</string>
+    <string name="last_snapshot_never">कोई स्नैपशॉट नहीं</string>
+
+    <string name="state_loading_usage">दीर्घकालिक बैटरी उपयोग की गणना हो रही है…</string>
+    <string name="state_error_title">बैटरी डेटा लोड नहीं हो सका</string>
+    <string name="state_empty_title">अभी कोई उपयोग दर्ज नहीं</string>
+    <string name="state_empty_subtitle">चार्ट और बेसलाइन देखने के लिए स्नैपशॉट लें या डेमो डेटा लोड करें।</string>
+
+    <string name="eta_card_title">शेष बैटरी अनुमान</string>
+    <string name="eta_remaining_title">अनुमानित समय · %1$d%%</string>
+    <string name="eta_duration_clock">%1$s · ~%2$s तक</string>
+    <string name="eta_charging_header">चार्जिंग · %1$d%%</string>
+    <string name="eta_until_80">80%%: %1$s (%2$s)</string>
+    <string name="eta_until_100">100%%: %1$s (%2$s)</string>
+    <string name="eta_reached_80">80% पूर्ण</string>
+    <string name="eta_mode_live">लाइव</string>
+    <string name="eta_mode_mix">दैनिक मिश्रण</string>
+    <string name="eta_mode_standby">स्टैंडबाय</string>
+
+    <string name="metric_sot">स्क्रीन-ऑन समय</string>
+    <string name="metric_screen_off_drain">स्क्रीन-ऑफ़ खपत</string>
+    <string name="context_on_battery">बैटरी पर</string>
+    <string name="context_on_charger">चार्जर पर</string>
+    <string name="range_today">आज</string>
+    <string name="range_7d">7 दिन</string>
+    <string name="range_30d">30 दिन</string>
+    <string name="range_all">सभी</string>
+    <string name="range_custom">कस्टम</string>
+    <string name="filter_all">सभी</string>
+    <string name="filter_foreground">फ़ोरग्राउंड</string>
+    <string name="filter_background">बैकग्राउंड</string>
+    <string name="filter_wifi">Wi-Fi</string>
+    <string name="filter_mobile">मोबाइल</string>
+    <string name="overview_chart_title">दैनिक खपत रुझान</string>
+    <string name="overview_top_apps">शीर्ष ऐप्स</string>
+    <string name="unit_mah">mAh</string>
+    <string name="sort_mah">mAh के अनुसार</string>
+    <string name="sort_time">समय के अनुसार</string>
+    <string name="sort_bg_share">बैकग्राउंड %</string>
+    <string name="sort_rate">mAh/h के अनुसार</string>
+    <string name="bg_share_format">%1$d%% बैकग्राउंड</string>
+    <string name="badge_uninstalled">अनइंस्टॉल</string>
+
+    <string name="anomaly_since_update">v%2$s अपडेट के बाद +%1$d%%</string>
+    <string name="anomaly_above_baseline">30-दिन बेसलाइन से +%1$d%% अधिक</string>
+
+    <string name="detail_lifetime_title">ट्रैकिंग शुरू होने से कुल खपत</string>
+    <string name="detail_fg_rate">फ़ोरग्राउंड दर</string>
+    <string name="detail_bg_share">बैकग्राउंड हिस्सा</string>
+    <string name="detail_fg_bg_time">FG / BG समय</string>
+    <string name="detail_wifi_mobile_split">Wi-Fi / मोबाइल</string>
+    <string name="detail_on_charger_total">चार्जिंग के दौरान: %1$s</string>
+    <string name="detail_baseline_title">बेसलाइन और बेंचमार्क</string>
+    <string name="detail_baseline_category_hint">दिन-1 श्रेणी बेंचमार्क: ~%1$s फ़ोरग्राउंड</string>
+    <string name="detail_baseline_personal_hint">30-दिन माध्यिका: %1$s (Wi-Fi) · %2$s (मोबाइल) · %3$s/दिन बैकग्राउंड</string>
+    <string name="detail_long_term_chart">दीर्घकालिक इतिहास</string>
+    <string name="detail_update_history">ऐप अपडेट इतिहास</string>
+    <string name="detail_no_updates_title">कोई अपडेट दर्ज नहीं</string>
+    <string name="detail_no_updates_subtitle">ऐप अपडेट के बाद संस्करण परिवर्तन यहाँ दिखाई देंगे।</string>
+
+    <string name="health_capacity_title">अनुमानित बैटरी स्वास्थ्य</string>
+    <string name="health_cycles">चार्ज चक्र</string>
+    <string name="health_temp_now">तापमान</string>
+    <string name="health_context_split_title">आजीवन पावर संदर्भ</string>
+    <string name="health_temp_trend">तापमान रुझान</string>
+    <string name="health_charging_sessions">चार्जिंग सत्र</string>
+    <string name="health_no_sessions_title">कोई चार्जिंग सत्र नहीं</string>
+    <string name="health_no_sessions_subtitle">क्षमता और तापमान लॉग करने के लिए चार्जर जोड़ें।</string>
+
+    <string name="actions_shizuku_inactive_title">Shizuku सक्रिय नहीं</string>
+    <string name="actions_shizuku_inactive_desc">सटीक batterystats और बिना रूट पावर ब्रेक के लिए Shizuku चालू करें।</string>
+    <string name="actions_profiles_title">पावर प्रोफ़ाइल</string>
+    <string name="actions_capabilities_title">डिवाइस क्षमता जाँच</string>
+    <string name="status_supported">समर्थित</string>
+    <string name="status_unsupported">असमर्थित</string>
+    <string name="brake_sheet_title">पावर ब्रेक · %1$s</string>
+    <string name="brake_shizuku_required">पावर क्रियाओं के लिए Shizuku अनुमति आवश्यक है।</string>
+    <string name="action_force_stop">ऐप को बलपूर्वक रोकें</string>
+    <string name="action_bucket_rare">बकेट: दुर्लभ</string>
+    <string name="action_bucket_restricted">बकेट: प्रतिबंधित</string>
+    <string name="action_restrict_bg">बैकग्राउंड निष्पादन सीमित करें</string>
+
+    <string name="settings_data_source_title">डेटा स्रोत और अंतराल</string>
+    <string name="settings_shizuku_status">Shizuku स्थिति: %1$s</string>
+    <string name="settings_snapshot_interval">स्नैपशॉट अंतराल: हर %1$d मिनट</string>
+    <string name="settings_shizuku_actions_title">Shizuku पावर क्रियाएँ</string>
+    <string name="settings_system_ui_title">सूचनाएँ, टाइल और थीम</string>
+    <string name="settings_live_charging_notif">लाइव चार्जिंग सूचना</string>
+    <string name="settings_live_updates_active">Android 16 लाइव अपडेट सक्रिय</string>
+    <string name="settings_live_updates_fallback">प्रमोटेड लाइव अपडेट अक्षम; निरंतर फ़ॉलबैक सक्रिय</string>
+    <string name="settings_live_updates_legacy">निरंतर प्रगति सूचना सक्रिय</string>
+    <string name="settings_anomaly_alerts">असामान्य खपत अलर्ट</string>
+    <string name="settings_anomaly_alerts_desc">ऐप के 30-दिन माध्यिका से अधिक होने पर सूचित करें</string>
+    <string name="settings_tile_opens_app">QS टाइल ऐप खोले</string>
+    <string name="settings_tile_opens_app_desc">बंद: टैप करने से ETA मोड बदलता है</string>
+    <string name="settings_amoled_black">AMOLED शुद्ध काला</string>
+    <string name="settings_amoled_black_desc">डार्क थीम में शुद्ध काली सतह</string>
+    <string name="settings_data_language_title">निर्यात, बैकअप और भाषा</string>
+    <string name="settings_language">ऐप भाषा</string>
+    <string name="lang_system_default">सिस्टम डिफ़ॉल्ट</string>
+
+    <string name="notif_channel_charging_name">लाइव चार्जिंग अपडेट</string>
+    <string name="notif_channel_charging_desc">चार्जिंग प्रगति, 80%/100% ETA और पावर दिखाता है</string>
+    <string name="notif_channel_anomaly_name">बैटरी खपत अलर्ट</string>
+    <string name="notif_channel_anomaly_desc">बेसलाइन से अधिक खपत होने पर सूचित करता है</string>
+    <string name="notif_charging_title">चार्ज हो रहा है · %1$d%%</string>
+    <string name="notif_eta_80_short">80%% ~%1$s</string>
+    <string name="notif_eta_100_short">100%% ~%1$s</string>
+    <string name="notif_charged_full">पूर्ण चार्ज</string>
+    <string name="notif_anomaly_title">उच्च बैटरी खपत: %1$s</string>
+    <string name="tile_eta_label">बैटरी ETA</string>
+    <string name="tile_eta_until">~%1$s तक</string>
+    <string name="tile_eta_no_data">मापने के लिए टैप करें</string>
+
+    <plurals name="days_tracked_count">
+        <item quantity="one">%1$d दिन दर्ज</item>
+        <item quantity="other">%1$d दिन दर्ज</item>
+    </plurals>
+</resources>

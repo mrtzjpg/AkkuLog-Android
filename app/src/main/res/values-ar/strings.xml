@@ -1,0 +1,149 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">AkkuLog</string>
+
+    <string name="nav_overview">نظرة عامة</string>
+    <string name="nav_health">الصحة</string>
+    <string name="nav_actions">الإجراءات</string>
+    <string name="nav_settings">الإعدادات</string>
+
+    <string name="action_retry">إعادة المحاولة</string>
+    <string name="action_apply">تطبيق</string>
+    <string name="action_cancel">إلغاء</string>
+    <string name="action_back">رجوع</string>
+    <string name="action_grant">منح</string>
+    <string name="action_recheck">إعادة الفحص</string>
+    <string name="action_capture_now">التقاط الآن</string>
+    <string name="action_load_demo">تحميل بيانات تجريبية</string>
+    <string name="action_quick_brake">كبح الطاقة</string>
+    <string name="action_open_usage_access">فتح صلاحية الوصول للاستخدام</string>
+    <string name="action_export_csv">تصدير CSV</string>
+    <string name="action_export_json">نسخ احتياطي JSON</string>
+    <string name="action_restore_backup">استعادة JSON</string>
+
+    <string name="mode_auto">تلقائي</string>
+    <string name="source_shizuku">Shizuku</string>
+    <string name="source_standard_api">API قياسي</string>
+    <string name="last_snapshot_at">لقطة %1$s</string>
+    <string name="last_snapshot_never">لا توجد لقطة بعد</string>
+
+    <string name="state_loading_usage">جارٍ حساب استهلاك البطارية طويل الأمد…</string>
+    <string name="state_error_title">تعذر تحميل بيانات البطارية</string>
+    <string name="state_empty_title">لا يوجد استهلاك مسجل بعد</string>
+    <string name="state_empty_subtitle">التقط لقطة الآن أو حمّل بيانات تجريبية لاستكشاف الرسوم البيانية.</string>
+
+    <string name="eta_card_title">الوقت المتبقي المتوقع</string>
+    <string name="eta_remaining_title">التشغيل المتبقي · %1$d%%</string>
+    <string name="eta_duration_clock">%1$s · حتى ~%2$s</string>
+    <string name="eta_charging_header">جارٍ الشحن · %1$d%%</string>
+    <string name="eta_until_80">80%%: %1$s (%2$s)</string>
+    <string name="eta_until_100">100%%: %1$s (%2$s)</string>
+    <string name="eta_reached_80">تم الوصول إلى 80%</string>
+    <string name="eta_mode_live">مباشر</string>
+    <string name="eta_mode_mix">مزيج يومي</string>
+    <string name="eta_mode_standby">استعداد</string>
+
+    <string name="metric_sot">وقت تشغيل الشاشة</string>
+    <string name="metric_screen_off_drain">استهلاك إطفاء الشاشة</string>
+    <string name="context_on_battery">على البطارية</string>
+    <string name="context_on_charger">على الشاحن</string>
+    <string name="range_today">اليوم</string>
+    <string name="range_7d">7 أيام</string>
+    <string name="range_30d">30 يوماً</string>
+    <string name="range_all">الكل</string>
+    <string name="range_custom">مخصص</string>
+    <string name="filter_all">الكل</string>
+    <string name="filter_foreground">المقدمة</string>
+    <string name="filter_background">الخلفية</string>
+    <string name="filter_wifi">Wi-Fi</string>
+    <string name="filter_mobile">بيانات الجوال</string>
+    <string name="overview_chart_title">اتجاه الاستهلاك اليومي</string>
+    <string name="overview_top_apps">أكثر التطبيقات استهلاكاً</string>
+    <string name="unit_mah">mAh</string>
+    <string name="sort_mah">حسب mAh</string>
+    <string name="sort_time">حسب الوقت</string>
+    <string name="sort_bg_share">حسب نسبة الخلفية</string>
+    <string name="sort_rate">حسب mAh/h</string>
+    <string name="bg_share_format">%1$d%% في الخلفية</string>
+    <string name="badge_uninstalled">محذوف</string>
+
+    <string name="anomaly_since_update">+%1$d%% منذ التحديث إلى v%2$s</string>
+    <string name="anomaly_above_baseline">+%1$d%% فوق خط الأساس لـ 30 يوماً</string>
+
+    <string name="detail_lifetime_title">الإجمالي منذ بدء التتبع</string>
+    <string name="detail_fg_rate">معدل المقدمة</string>
+    <string name="detail_bg_share">حصة الخلفية</string>
+    <string name="detail_fg_bg_time">وقت المقدمة / الخلفية</string>
+    <string name="detail_wifi_mobile_split">Wi-Fi / الجوال</string>
+    <string name="detail_on_charger_total">أثناء الشحن: %1$s</string>
+    <string name="detail_baseline_title">خط الأساس والمقارنة</string>
+    <string name="detail_baseline_category_hint">معيار الفئة لليوم الأول: ~%1$s في المقدمة</string>
+    <string name="detail_baseline_personal_hint">وسيط 30 يوماً: %1$s (Wi-Fi) · %2$s (الجوال) · %3$s/يوم في الخلفية</string>
+    <string name="detail_long_term_chart">السجل طويل الأمد</string>
+    <string name="detail_update_history">سجل تحديثات التطبيق</string>
+    <string name="detail_no_updates_title">لا توجد تحديثات مسجلة</string>
+    <string name="detail_no_updates_subtitle">ستظهر تغييرات الإصدار تلقائياً بعد تحديث التطبيق.</string>
+
+    <string name="health_capacity_title">صحة البطارية المقدرة</string>
+    <string name="health_cycles">دورات الشحن</string>
+    <string name="health_temp_now">درجة الحرارة</string>
+    <string name="health_context_split_title">توزيع الطاقة الكلي</string>
+    <string name="health_temp_trend">اتجاه الحرارة</string>
+    <string name="health_charging_sessions">جلسات الشحن</string>
+    <string name="health_no_sessions_title">لا توجد جلسات شحن بعد</string>
+    <string name="health_no_sessions_subtitle">وصّل الشاحن لتسجيل السعة ودرجة الحرارة.</string>
+
+    <string name="actions_shizuku_inactive_title">Shizuku غير نشط</string>
+    <string name="actions_shizuku_inactive_desc">شغّل Shizuku لفتح قياسات batterystats الدقيقة وإجراءات الطاقة بدون روت.</string>
+    <string name="actions_profiles_title">أوضاع الطاقة</string>
+    <string name="actions_capabilities_title">فحص قدرات الجهاز</string>
+    <string name="status_supported">مدعوم</string>
+    <string name="status_unsupported">غير مدعوم</string>
+    <string name="brake_sheet_title">كبح الطاقة · %1$s</string>
+    <string name="brake_shizuku_required">يلزم إذن Shizuku لتنفيذ إجراءات الطاقة.</string>
+    <string name="action_force_stop">فرض إيقاف التطبيق</string>
+    <string name="action_bucket_rare">المجموعة: نادر</string>
+    <string name="action_bucket_restricted">المجموعة: مقيد</string>
+    <string name="action_restrict_bg">تقييد العمل في الخلفية</string>
+
+    <string name="settings_data_source_title">مصدر البيانات والفاصل الزمني</string>
+    <string name="settings_shizuku_status">حالة Shizuku: %1$s</string>
+    <string name="settings_snapshot_interval">فاصل اللقطات: كل %1$d دقيقة</string>
+    <string name="settings_shizuku_actions_title">إجراءات Shizuku</string>
+    <string name="settings_system_ui_title">الإشعارات، اللوحة والمظهر</string>
+    <string name="settings_live_charging_notif">إشعار الشحن المباشر</string>
+    <string name="settings_live_updates_active">تحديثات Android 16 المباشرة نشطة</string>
+    <string name="settings_live_updates_fallback">التحديثات المباشرة معطلة؛ استخدام الإشعار المستمر</string>
+    <string name="settings_live_updates_legacy">إشعار التقدم المستمر نشط</string>
+    <string name="settings_anomaly_alerts">تنبيهات الاستهلاك غير الطبيعي</string>
+    <string name="settings_anomaly_alerts_desc">التنبيه عند تجاوز التطبيق لوسيط 30 يوماً</string>
+    <string name="settings_tile_opens_app">لوحة الإعدادات السريعة تفتح التطبيق</string>
+    <string name="settings_tile_opens_app_desc">إيقاف: النقر يبدّل وضع ETA</string>
+    <string name="settings_amoled_black">أسود نقي AMOLED</string>
+    <string name="settings_amoled_black_desc">خلفيات سوداء نقية في الوضع الداكن</string>
+    <string name="settings_data_language_title">التصدير، النسخ الاحتياطي واللغة</string>
+    <string name="settings_language">لغة التطبيق</string>
+    <string name="lang_system_default">افتراضي النظام</string>
+
+    <string name="notif_channel_charging_name">تحديثات الشحن المباشرة</string>
+    <string name="notif_channel_charging_desc">يعرض تقدم الشحن والوقت المتبقي لـ 80%/100% والقدرة</string>
+    <string name="notif_channel_anomaly_name">تنبيهات استهلاك البطارية</string>
+    <string name="notif_channel_anomaly_desc">ينبّه عند استهلاك مرتفع بشكل غير معتاد</string>
+    <string name="notif_charging_title">جارٍ الشحن · %1$d%%</string>
+    <string name="notif_eta_80_short">80%% ~%1$s</string>
+    <string name="notif_eta_100_short">100%% ~%1$s</string>
+    <string name="notif_charged_full">مكتمل الشحن</string>
+    <string name="notif_anomaly_title">استهلاك مرتفع: %1$s</string>
+    <string name="tile_eta_label">الوقت المتبقي</string>
+    <string name="tile_eta_until">حتى ~%1$s</string>
+    <string name="tile_eta_no_data">انقر للقياس</string>
+
+    <plurals name="days_tracked_count">
+        <item quantity="zero">%1$d يوم مسجل</item>
+        <item quantity="one">يوم واحد مسجل</item>
+        <item quantity="two">يومان مسجلان</item>
+        <item quantity="few">%1$d أيام مسجلة</item>
+        <item quantity="many">%1$d يوماً مسجلاً</item>
+        <item quantity="other">%1$d يوم مسجل</item>
+    </plurals>
+</resources>
