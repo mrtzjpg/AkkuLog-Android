@@ -20,13 +20,15 @@ class ShizukuPowerActionsManager(
 ) {
 
     suspend fun probeCapabilities(): List<ActionCapability> {
-        if (bridge.checkAvailability() != ShizukuAvailability.READY) {
+        val availability = bridge.awaitAvailability()
+        if (availability != ShizukuAvailability.READY) {
+            val reason = "Shizuku state: ${availability.name}"
             return listOf(
-                ActionCapability("force_stop", "action_force_stop", false, "Shizuku inactive"),
-                ActionCapability("standby_bucket", "action_standby_bucket", false, "Shizuku inactive"),
-                ActionCapability("background_ops", "action_restrict_bg", false, "Shizuku inactive"),
-                ActionCapability("brightness_limit", "action_brightness_limit", false, "Shizuku inactive"),
-                ActionCapability("network_mode", "action_network_mode", false, "Shizuku inactive")
+                ActionCapability("force_stop", "action_force_stop", false, reason),
+                ActionCapability("standby_bucket", "action_standby_bucket", false, reason),
+                ActionCapability("background_ops", "action_restrict_bg", false, reason),
+                ActionCapability("brightness_limit", "action_brightness_limit", false, reason),
+                ActionCapability("network_mode", "action_network_mode", false, reason)
             )
         }
 

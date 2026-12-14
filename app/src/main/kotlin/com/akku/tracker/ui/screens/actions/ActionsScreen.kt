@@ -74,15 +74,29 @@ fun ActionsScreen(
 
             if (state.shizukuAvailability != ShizukuAvailability.READY) {
                 item {
+                    val (titleRes, descRes) = when (state.shizukuAvailability) {
+                        ShizukuAvailability.NOT_INSTALLED ->
+                            R.string.shizuku_state_not_installed to R.string.shizuku_desc_not_installed
+                        ShizukuAvailability.NOT_RUNNING ->
+                            R.string.shizuku_state_not_running to R.string.actions_shizuku_inactive_desc
+                        ShizukuAvailability.PERMISSION_REQUIRED ->
+                            R.string.shizuku_state_permission_required to R.string.shizuku_desc_permission_required
+                        ShizukuAvailability.READY ->
+                            R.string.shizuku_state_ready to R.string.actions_shizuku_inactive_desc
+                    }
                     EmptyStateView(
-                        title = stringResource(R.string.actions_shizuku_inactive_title),
-                        subtitle = stringResource(R.string.actions_shizuku_inactive_desc),
+                        title = stringResource(titleRes),
+                        subtitle = stringResource(descRes),
                         primaryActionLabel = if (state.shizukuAvailability == ShizukuAvailability.PERMISSION_REQUIRED) {
-                            stringResource(R.string.action_grant)
-                        } else null,
+                            stringResource(R.string.action_request_shizuku_permission)
+                        } else {
+                            stringResource(R.string.action_recheck)
+                        },
                         onPrimaryAction = if (state.shizukuAvailability == ShizukuAvailability.PERMISSION_REQUIRED) {
                             viewModel::requestShizukuPermission
-                        } else null
+                        } else {
+                            viewModel::refreshPermissionsAndCapabilities
+                        }
                     )
                 }
             }

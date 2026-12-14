@@ -1,5 +1,7 @@
 package com.akku.tracker.data.provider
 
+import android.util.Log
+import com.akku.tracker.data.shizuku.ShizukuAvailability
 import com.akku.tracker.data.shizuku.ShizukuBridge
 import com.akku.tracker.domain.model.DataSource
 import com.akku.tracker.domain.model.ProviderSnapshot
@@ -13,8 +15,17 @@ class ShizukuBatteryProvider(
 ) {
 
     suspend fun capture(designCapacityMah: Double): Result<ProviderSnapshot> {
+        val availability = shizukuBridge.awaitAvailability()
+        if (availability != ShizukuAvailability.READY) {
+            Log.w(TAG, "Shizuku capture skipped: state=$availability")
+            return Result.failure(IllegalStateException("Shizuku state: $availability"))
+        }
+
         val rawOutput = shizukuBridge.runCommand("dumpsys", "batterystats", "--checkin")
-            .getOrElse { return Result.failure(it) }
+            .getOrElse { err ->
+                Log.w(TAG, "dumpsys batterystats --checkin execution failed", err)
+                return Result.failure(err)
+            }
 
         val installedMeta = appsInspector.inspectAll()
         val parsed = parser.parse(rawOutput) { pkg ->
@@ -22,6 +33,7 @@ class ShizukuBatteryProvider(
         }
 
         if (parsed.apps.isEmpty()) {
+            Log.w(TAG, "dumpsys batterystats --checkin returned 0 parsed apps (len=${rawOutput.length})")
             return Result.failure(IllegalStateException("Empty dumpsys batterystats --checkin output"))
         }
 
@@ -54,5 +66,9 @@ class ShizukuBatteryProvider(
                 systemScreenOffMah = (parsed.totalDischargedMah - parsed.screenOnMah).coerceAtLeast(0.0)
             )
         )
+    }
+
+    companion object {
+        private const val TAG = "AkkuShizuku"
     }
 }

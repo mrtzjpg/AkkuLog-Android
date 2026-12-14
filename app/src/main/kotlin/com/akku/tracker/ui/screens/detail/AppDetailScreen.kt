@@ -36,6 +36,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akku.tracker.R
 import com.akku.tracker.ui.components.AppBrakeBottomSheet
+import com.akku.tracker.ui.components.AppIcon
 import com.akku.tracker.ui.components.EmptyStateView
 import com.akku.tracker.ui.components.ErrorStateView
 import com.akku.tracker.ui.components.LoadingStateView
@@ -148,10 +149,22 @@ fun AppDetailScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween,
                                     verticalAlignment = Alignment.CenterVertically
                                 ) {
-                                    Text(
-                                        text = stringResource(R.string.detail_lifetime_title),
-                                        style = MaterialTheme.typography.titleMedium
-                                    )
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        AppIcon(
+                                            packageName = state.packageName,
+                                            appLabel = state.appLabel,
+                                            isUninstalled = state.isUninstalled,
+                                            size = 44.dp
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.detail_lifetime_title),
+                                            style = MaterialTheme.typography.titleMedium
+                                        )
+                                    }
                                     if (state.isUninstalled) {
                                         Surface(
                                             shape = PillShape,

@@ -118,16 +118,26 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        val shizukuLabel = when (state.shizukuAvailability) {
+                            ShizukuAvailability.NOT_INSTALLED -> stringResource(R.string.shizuku_state_not_installed)
+                            ShizukuAvailability.NOT_RUNNING -> stringResource(R.string.shizuku_state_not_running)
+                            ShizukuAvailability.PERMISSION_REQUIRED -> stringResource(R.string.shizuku_state_permission_required)
+                            ShizukuAvailability.READY -> stringResource(R.string.shizuku_state_ready)
+                        }
                         Text(
-                            text = stringResource(
-                                R.string.settings_shizuku_status,
-                                state.shizukuAvailability.name
-                            ),
-                            style = MaterialTheme.typography.bodyMedium
+                            text = stringResource(R.string.settings_shizuku_status, shizukuLabel),
+                            style = MaterialTheme.typography.bodyMedium,
+                            modifier = Modifier.weight(1f).padding(end = 8.dp)
                         )
-                        if (state.shizukuAvailability == ShizukuAvailability.PERMISSION_REQUIRED) {
-                            FilledTonalButton(onClick = viewModel::requestShizukuPermission) {
-                                Text(stringResource(R.string.action_grant))
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (state.shizukuAvailability == ShizukuAvailability.PERMISSION_REQUIRED) {
+                                FilledTonalButton(onClick = viewModel::requestShizukuPermission) {
+                                    Text(stringResource(R.string.action_grant))
+                                }
+                            } else if (state.shizukuAvailability != ShizukuAvailability.READY) {
+                                OutlinedButton(onClick = viewModel::refreshPermissionsAndCapabilities) {
+                                    Text(stringResource(R.string.action_recheck))
+                                }
                             }
                         }
                     }

@@ -20,6 +20,7 @@ class AkkuApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AkkuAppContainer(this)
+        container.shizukuBridge.initialize()
 
         appScope.launch {
             val prefs = container.preferencesRepository.preferencesFlow.first()

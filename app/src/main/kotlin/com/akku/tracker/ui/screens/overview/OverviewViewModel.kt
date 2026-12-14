@@ -29,6 +29,7 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import kotlin.math.roundToInt
 
 @Immutable
 data class OverviewAppItem(
@@ -38,11 +39,14 @@ data class OverviewAppItem(
     val displayMah: Double,
     val totalOnBatteryMah: Double,
     val totalOnChargerMah: Double,
+    val foregroundTimeMs: Long,
+    val backgroundTimeMs: Long,
     val displayTimeMs: Long,
     val backgroundSharePercent: Int,
     val mahPerHour: Double,
     val anomaly: AnomalyFinding? = null,
-    val sharePercent: Float = 0f
+    val sharePercent: Float = 0f,
+    val displayPercent: Int = 0
 )
 
 @Immutable
@@ -55,6 +59,8 @@ data class OverviewUiState(
     val usageFilter: UsageFilter = UsageFilter.ALL,
     val powerContext: PowerContextFilter = PowerContextFilter.ON_BATTERY,
     val sortBy: AppSortBy = AppSortBy.MAH,
+    val showMinorApps: Boolean = false,
+    val hiddenMinorAppsCount: Int = 0,
     val totalMah: Double = 0.0,
     val totalPercentOfCapacity: Int = 0,
     val screenOnTimeMs: Long = 0L,
@@ -77,6 +83,7 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
     private val usageFilterFlow = MutableStateFlow(UsageFilter.ALL)
     private val powerContextFlow = MutableStateFlow(PowerContextFilter.ON_BATTERY)
     private val sortByFlow = MutableStateFlow(AppSortBy.MAH)
+    private val showMinorAppsFlow = MutableStateFlow(false)
     private val anomaliesFlow = MutableStateFlow<Map<String, AnomalyFinding>>(emptyMap())
     private val feedbackFlow = MutableStateFlow<String?>(null)
     private val isRefreshingFlow = MutableStateFlow(false)
@@ -99,10 +106,12 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         usageFilterFlow,
         powerContextFlow,
         sortByFlow,
+        showMinorAppsFlow,
         appsDataFlow,
         chartDataFlow,
         container.preferencesRepository.preferencesFlow,
         container.preferencesRepository.etaCacheFlow,
+        container.shizukuBridge.availabilityFlow,
         anomaliesFlow,
         feedbackFlow
     ) { values ->
@@ -113,18 +122,28 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         val filter = values[2] as UsageFilter
         val powerCtx = values[3] as PowerContextFilter
         val sortBy = values[4] as AppSortBy
+        val showMinor = values[5] as Boolean
         @Suppress("UNCHECKED_CAST")
-        val rawApps = values[5] as List<AggregatedAppUsageRow>
+        val rawApps = values[6] as List<AggregatedAppUsageRow>
         @Suppress("UNCHECKED_CAST")
-        val series = values[6] as List<com.akku.tracker.data.db.DailyEnergyPointRow>
-        val prefs = values[7] as com.akku.tracker.data.prefs.UserPreferences
-        val etaCache = values[8] as EtaSnapshotCache?
+        val series = values[7] as List<com.akku.tracker.data.db.DailyEnergyPointRow>
+        val prefs = values[8] as com.akku.tracker.data.prefs.UserPreferences
+        val etaCache = values[9] as EtaSnapshotCache?
+        val shizukuAvailability = values[10] as ShizukuAvailability
         @Suppress("UNCHECKED_CAST")
-        val anomalies = values[9] as Map<String, AnomalyFinding>
-        val feedback = values[10] as String?
+        val anomalies = values[11] as Map<String, AnomalyFinding>
+        val feedback = values[12] as String?
 
-        val mappedApps = buildAppItems(rawApps, filter, powerCtx, sortBy, anomalies)
-        val totalMah = mappedApps.sumOf { it.displayMah }
+        val allItems = buildAppItems(rawApps, filter, powerCtx, sortBy, anomalies)
+        val relevantItems = allItems.filter { isRelevantApp(it) }
+        val hiddenCount = (allItems.size - relevantItems.size).coerceAtLeast(0)
+        val displayedApps = when {
+            showMinor -> allItems
+            relevantItems.isNotEmpty() -> relevantItems
+            else -> allItems.take(10)
+        }
+
+        val totalMah = allItems.sumOf { it.displayMah }
         val sotMs = series.sumOf { it.foregroundTimeMs }
         val screenOffMah = rawApps.sumOf {
             when (powerCtx) {
@@ -159,6 +178,8 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
             usageFilter = filter,
             powerContext = powerCtx,
             sortBy = sortBy,
+            showMinorApps = showMinor,
+            hiddenMinorAppsCount = hiddenCount,
             totalMah = totalMah,
             totalPercentOfCapacity = pctOfCap,
             screenOnTimeMs = sotMs,
@@ -166,10 +187,10 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
             activeSource = prefs.lastActiveSource,
             lastSnapshotMillis = prefs.lastSnapshotMillis,
             fallbackReason = prefs.lastFallbackReason,
-            shizukuReady = container.shizukuBridge.checkAvailability() == ShizukuAvailability.READY,
+            shizukuReady = shizukuAvailability == ShizukuAvailability.READY,
             etaCache = etaCache,
             chartPoints = chartPoints,
-            apps = mappedApps,
+            apps = displayedApps,
             actionFeedback = feedback
         )
     }.catch { err ->
@@ -210,6 +231,10 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         sortByFlow.value = sortBy
     }
 
+    fun toggleShowMinorApps() {
+        showMinorAppsFlow.value = !showMinorAppsFlow.value
+    }
+
     fun selectEtaMode(mode: EtaMode) {
         viewModelScope.launch {
             container.preferencesRepository.setActiveEtaMode(mode)
@@ -221,6 +246,7 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         if (isRefreshingFlow.value) return
         viewModelScope.launch {
             isRefreshingFlow.value = true
+            container.shizukuBridge.awaitAvailability()
             val result = container.snapshotCoordinator.runSnapshot("manual_refresh")
             if (result.isFailure) {
                 feedbackFlow.value = result.exceptionOrNull()?.message
@@ -263,8 +289,16 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         feedbackFlow.value = null
     }
 
+    private fun isRelevantApp(item: OverviewAppItem): Boolean {
+        return item.sharePercent >= 0.01f ||
+            item.displayMah >= 5.0 ||
+            (item.displayTimeMs >= 60_000L && item.displayMah >= 1.0) ||
+            item.anomaly != null
+    }
+
     private fun refreshAnomaliesAndSnapshot() {
         viewModelScope.launch {
+            container.shizukuBridge.awaitAvailability()
             container.snapshotCoordinator.refreshFastDeviceEtaOnly()
             refreshAnomaliesOnly()
         }
@@ -342,6 +376,8 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
                 displayMah = displayMah,
                 totalOnBatteryMah = onBatFg + onBatBg,
                 totalOnChargerMah = onChgFg + onChgBg,
+                foregroundTimeMs = row.foregroundTimeMs,
+                backgroundTimeMs = row.backgroundTimeMs,
                 displayTimeMs = displayTimeMs,
                 backgroundSharePercent = bgShare,
                 mahPerHour = rate,
@@ -356,7 +392,13 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
             AppSortBy.BACKGROUND_SHARE -> rawItems.sortedByDescending { it.backgroundSharePercent }
             AppSortBy.MAH_PER_HOUR -> rawItems.sortedByDescending { it.mahPerHour }
         }
-        return sorted.map { it.copy(sharePercent = (it.displayMah / totalSum).toFloat().coerceIn(0f, 1f)) }
+        return sorted.map { item ->
+            val share = (item.displayMah / totalSum).toFloat().coerceIn(0f, 1f)
+            item.copy(
+                sharePercent = share,
+                displayPercent = (share * 100f).roundToInt().coerceIn(0, 100)
+            )
+        }
     }
 
     class Factory(private val container: AkkuAppContainer) : ViewModelProvider.Factory {

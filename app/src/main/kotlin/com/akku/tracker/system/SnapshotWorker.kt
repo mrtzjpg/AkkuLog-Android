@@ -19,6 +19,8 @@ class SnapshotWorker(
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? AkkuApplication ?: return Result.failure()
+        app.container.shizukuBridge.initialize()
+        app.container.shizukuBridge.awaitAvailability()
         val reason = inputData.getString(KEY_TRIGGER_REASON) ?: "periodic"
         val outcome = app.container.snapshotCoordinator.runSnapshot(reason)
         return if (outcome.isSuccess) Result.success() else Result.retry()

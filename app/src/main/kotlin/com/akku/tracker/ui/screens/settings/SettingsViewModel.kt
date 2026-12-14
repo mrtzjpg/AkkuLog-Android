@@ -43,14 +43,13 @@ class SettingsViewModel(
 
     private val capabilitiesFlow = MutableStateFlow<List<ActionCapability>>(emptyList())
     private val statusMessageFlow = MutableStateFlow<String?>(null)
-    private val shizukuStatusFlow = MutableStateFlow(container.shizukuBridge.checkAvailability())
     private val usageAccessFlow = MutableStateFlow(container.standardProvider.hasUsageAccessPermission())
     private val promotedStatusFlow = MutableStateFlow(container.chargingLiveNotificationManager.canPostPromotedLiveUpdates())
 
     val uiState: StateFlow<SettingsUiState> = combine(
         container.preferencesRepository.preferencesFlow,
         container.preferencesRepository.powerProfilesFlow,
-        shizukuStatusFlow,
+        container.shizukuBridge.availabilityFlow,
         usageAccessFlow,
         promotedStatusFlow,
         capabilitiesFlow,
@@ -89,10 +88,10 @@ class SettingsViewModel(
     }
 
     fun refreshPermissionsAndCapabilities() {
-        shizukuStatusFlow.value = container.shizukuBridge.checkAvailability()
         usageAccessFlow.value = container.standardProvider.hasUsageAccessPermission()
         promotedStatusFlow.value = container.chargingLiveNotificationManager.canPostPromotedLiveUpdates()
         viewModelScope.launch {
+            container.shizukuBridge.awaitAvailability()
             capabilitiesFlow.value = container.shizukuPowerActionsManager.probeCapabilities()
         }
     }

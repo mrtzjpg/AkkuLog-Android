@@ -11,6 +11,11 @@ fun formatDurationMinutes(minutes: Long): String {
     return if (h > 0) "${h}h ${m}m" else "${m}m"
 }
 
+fun formatDurationParts(millis: Long): Pair<Long, Long> {
+    val totalMinutes = (millis / 60_000L).coerceAtLeast(0L)
+    return (totalMinutes / 60L) to (totalMinutes % 60L)
+}
+
 fun formatDurationMs(millis: Long): String = formatDurationMinutes(millis / 60_000L)
 
 fun formatMah(mah: Double): String = String.format(Locale.getDefault(), "%.0f mAh", mah.coerceAtLeast(0.0))

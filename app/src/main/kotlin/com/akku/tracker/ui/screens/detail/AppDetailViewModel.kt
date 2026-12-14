@@ -53,9 +53,10 @@ class AppDetailViewModel(
     val uiState: StateFlow<AppDetailUiState> = combine(
         container.batteryRepository.observeAppHistory(packageName),
         container.batteryRepository.observeAppVersions(packageName),
+        container.shizukuBridge.availabilityFlow,
         feedbackFlow
-    ) { history, versions, feedback ->
-        buildState(history, versions, feedback)
+    ) { history, versions, shizukuAvailability, feedback ->
+        buildState(history, versions, shizukuAvailability == ShizukuAvailability.READY, feedback)
     }.catch { err ->
         emit(AppDetailUiState(isLoading = false, errorMessage = err.message ?: "Error", packageName = packageName))
     }.stateIn(
@@ -89,6 +90,7 @@ class AppDetailViewModel(
     private fun buildState(
         history: List<DailyAppStat>,
         versions: List<AppVersionRecord>,
+        shizukuReady: Boolean,
         feedback: String?
     ): AppDetailUiState {
         val installedMeta = container.appsInspector.inspectAll()[packageName]
@@ -138,7 +140,7 @@ class AppDetailViewModel(
             baseline = baseline,
             versions = versions,
             trendPoints = points,
-            shizukuReady = container.shizukuBridge.checkAvailability() == ShizukuAvailability.READY,
+            shizukuReady = shizukuReady,
             actionFeedback = feedback
         )
     }

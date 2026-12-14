@@ -1,5 +1,6 @@
 package com.akku.tracker.data.provider
 
+import android.util.Log
 import com.akku.tracker.data.prefs.PreferencesRepository
 import com.akku.tracker.data.shizuku.ShizukuAvailability
 import com.akku.tracker.data.shizuku.ShizukuBridge
@@ -17,9 +18,8 @@ class HybridBatteryProvider(
     override suspend fun captureSnapshot(preferredMode: ProviderMode): Result<ProviderSnapshot> {
         val prefs = preferencesRepository.preferencesFlow.first()
         val designMah = prefs.designCapacityMah
-        val mode = preferredMode
 
-        return when (mode) {
+        return when (preferredMode) {
             ProviderMode.STANDARD_API -> {
                 Result.success(standardProvider.capture(designMah, fallbackReason = null))
             }
@@ -29,16 +29,18 @@ class HybridBatteryProvider(
             }
 
             ProviderMode.AUTO -> {
-                val availability = shizukuBridge.checkAvailability()
+                val availability = shizukuBridge.awaitAvailability()
                 if (availability == ShizukuAvailability.READY) {
                     val shizukuResult = shizukuProvider.capture(designMah)
                     if (shizukuResult.isSuccess) {
                         shizukuResult
                     } else {
-                        val reason = shizukuResult.exceptionOrNull()?.message ?: "Shizuku read error"
+                        val reason = shizukuResult.exceptionOrNull()?.message ?: "Shizuku execution error"
+                        Log.w(TAG, "Falling back to Standard API after Shizuku capture error: $reason")
                         Result.success(standardProvider.capture(designMah, fallbackReason = reason))
                     }
                 } else {
+                    Log.d(TAG, "AUTO mode using Standard API fallback (shizukuState=${availability.name})")
                     Result.success(
                         standardProvider.capture(
                             designCapacityMah = designMah,
@@ -48,5 +50,9 @@ class HybridBatteryProvider(
                 }
             }
         }
+    }
+
+    companion object {
+        private const val TAG = "AkkuShizuku"
     }
 }
