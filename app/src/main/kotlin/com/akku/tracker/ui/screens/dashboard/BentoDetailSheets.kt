@@ -280,11 +280,12 @@ private fun BatteryInfoSheetBody(
                 style = MaterialTheme.typography.displayLarge.tabular()
             )
             val activeEta = etaCache?.currentDischargingEta()
+            val chargingEta = etaCache?.chargingEta
             val sub = if (telemetry.isCharging) {
-                etaCache?.chargingEta?.target80AtMillis?.let {
+                chargingEta?.target80AtMillis?.let {
                     stringResource(
                         R.string.eta_until_80,
-                        formatDurationMinutes(etaCache.chargingEta.minutesTo80 ?: 0L),
+                        formatDurationMinutes(chargingEta.minutesTo80 ?: 0L),
                         formatClockTime(it)
                     )
                 } ?: stringResource(R.string.eta_charging_header, telemetry.batteryPercent)
