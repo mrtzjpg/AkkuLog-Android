@@ -72,7 +72,7 @@ data class OverviewUiState(
     val customEndDate: String? = null,
     val usageFilter: UsageFilter = UsageFilter.ALL,
     val powerContext: PowerContextFilter = PowerContextFilter.ON_BATTERY,
-    val sortBy: AppSortBy = AppSortBy.MAH,
+    val sortBy: AppSortBy = AppSortBy.BATTERY_PERCENT,
     val showMinorApps: Boolean = false,
     val hiddenMinorAppsCount: Int = 0,
     val totalMah: Double = 0.0,
@@ -98,7 +98,7 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
     private val customDatesFlow = MutableStateFlow<Pair<String, String>?>(null)
     private val usageFilterFlow = MutableStateFlow(UsageFilter.ALL)
     private val powerContextFlow = MutableStateFlow(PowerContextFilter.ON_BATTERY)
-    private val sortByFlow = MutableStateFlow(AppSortBy.MAH)
+    private val sortByFlow = MutableStateFlow(AppSortBy.BATTERY_PERCENT)
     private val showMinorAppsFlow = MutableStateFlow(false)
     private val anomaliesFlow = MutableStateFlow<Map<String, AnomalyFinding>>(emptyMap())
     private val baselinesFlow = MutableStateFlow<Map<String, AppBaseline>>(emptyMap())
@@ -118,6 +118,8 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
     private val chartDataFlow = dateBoundsFlow.flatMapLatest { (start, end) ->
         container.batteryRepository.observeDailySeries(start, end)
     }
+
+    private val hourlyDataFlow = container.batteryRepository.observeHourlyDeviceStats(daysBack = 365)
 
     private val filterBundleFlow = combine(
         timeRangeFlow,
@@ -159,8 +161,10 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
 
     val uiState: StateFlow<OverviewUiState> = combine(
         filterBundleFlow,
+        dateBoundsFlow,
         appsDataFlow,
         chartDataFlow,
+        hourlyDataFlow,
         container.preferencesRepository.preferencesFlow,
         container.preferencesRepository.etaCacheFlow,
         container.shizukuBridge.availabilityFlow,
@@ -168,13 +172,17 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
     ) { values ->
         val fb = values[0] as FilterBundle
         @Suppress("UNCHECKED_CAST")
-        val rawApps = values[1] as List<AggregatedAppUsageRow>
+        val bounds = values[1] as Pair<String, String>
         @Suppress("UNCHECKED_CAST")
-        val series = values[2] as List<com.akku.tracker.data.db.DailyEnergyPointRow>
-        val prefs = values[3] as com.akku.tracker.data.prefs.UserPreferences
-        val etaCache = values[4] as EtaSnapshotCache?
-        val shizukuAvailability = values[5] as ShizukuAvailability
-        val meta = values[6] as MetaBundle
+        val rawApps = values[2] as List<AggregatedAppUsageRow>
+        @Suppress("UNCHECKED_CAST")
+        val series = values[3] as List<com.akku.tracker.data.db.DailyEnergyPointRow>
+        @Suppress("UNCHECKED_CAST")
+        val hourlyList = values[4] as List<com.akku.tracker.domain.model.HourlyDeviceStat>
+        val prefs = values[5] as com.akku.tracker.data.prefs.UserPreferences
+        val etaCache = values[6] as EtaSnapshotCache?
+        val shizukuAvailability = values[7] as ShizukuAvailability
+        val meta = values[8] as MetaBundle
 
         val allItems = buildAppItems(rawApps, fb.filter, fb.powerCtx, fb.sortBy, meta.anomalies, meta.baselines)
         val relevantItems = allItems.filter { isRelevantApp(it) }
@@ -186,7 +194,21 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         }
 
         val totalMah = allItems.sumOf { it.displayMah }
-        val sotMs = series.sumOf { it.foregroundTimeMs }
+
+        // Compute true device screen-on time from hourly_device_stats in the selected date bounds
+        val zone = ZoneId.systemDefault()
+        val startMillis = LocalDate.parse(bounds.first).atStartOfDay(zone).toInstant().toEpochMilli()
+        val endMillis = LocalDate.parse(bounds.second).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        val filteredHours = hourlyList.filter { h ->
+            h.timestampHour in startMillis until endMillis &&
+                when (fb.powerCtx) {
+                    PowerContextFilter.ON_BATTERY -> !h.isCharging
+                    PowerContextFilter.ON_CHARGER -> h.isCharging
+                    PowerContextFilter.ALL -> true
+                }
+        }
+        val deviceSotMs = filteredHours.sumOf { it.screenOnMs }
+
         val screenOffMah = rawApps.sumOf {
             when (fb.powerCtx) {
                 PowerContextFilter.ON_BATTERY -> it.backgroundMah
@@ -225,7 +247,7 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
             hiddenMinorAppsCount = hiddenCount,
             totalMah = totalMah,
             totalPercentOfCapacity = pctOfCap,
-            screenOnTimeMs = sotMs,
+            screenOnTimeMs = deviceSotMs,
             screenOffDrainMah = screenOffMah,
             activeSource = prefs.lastActiveSource,
             lastSnapshotMillis = prefs.lastSnapshotMillis,
@@ -361,7 +383,7 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
     private fun isRelevantApp(item: OverviewAppItem): Boolean {
         return item.sharePercent >= 0.01f ||
             item.displayMah >= 5.0 ||
-            (item.displayTimeMs >= 60_000L && item.displayMah >= 1.0) ||
+            (item.foregroundTimeMs >= 60_000L && item.displayMah >= 1.0) ||
             item.anomaly != null
     }
 
@@ -427,15 +449,16 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
                 UsageFilter.MOBILE -> (fgMah + bgMah) * (row.mobileTimeMs.toDouble() / totalNet)
             }
 
+            // When filter is ALL or FOREGROUND, displayTimeMs is Screen Time (foregroundTimeMs);
+            // when filter is BACKGROUND/WIFI/MOBILE, it reflects that selected context.
             val displayTimeMs = when (filter) {
-                UsageFilter.ALL -> row.foregroundTimeMs + row.backgroundTimeMs
-                UsageFilter.FOREGROUND -> row.foregroundTimeMs
+                UsageFilter.ALL, UsageFilter.FOREGROUND -> row.foregroundTimeMs
                 UsageFilter.BACKGROUND -> row.backgroundTimeMs
                 UsageFilter.WIFI -> row.wifiTimeMs
                 UsageFilter.MOBILE -> row.mobileTimeMs
             }
 
-            if (displayMah <= 0.05 && displayTimeMs <= 0L) return@mapNotNull null
+            if (displayMah <= 0.05 && displayTimeMs <= 0L && row.backgroundTimeMs <= 0L) return@mapNotNull null
 
             val totalEnergy = (fgMah + bgMah).coerceAtLeast(0.001)
             val bgShare = ((bgMah / totalEnergy) * 100.0).toInt().coerceIn(0, 100)
@@ -464,9 +487,8 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
 
         val totalSum = rawItems.sumOf { it.displayMah }.coerceAtLeast(1.0)
         val sorted = when (sortBy) {
-            AppSortBy.MAH -> rawItems.sortedByDescending { it.displayMah }
-            AppSortBy.TIME -> rawItems.sortedByDescending { it.displayTimeMs }
-            AppSortBy.BACKGROUND_SHARE -> rawItems.sortedByDescending { it.backgroundSharePercent }
+            AppSortBy.BATTERY_PERCENT -> rawItems.sortedByDescending { it.displayMah }
+            AppSortBy.SCREEN_TIME -> rawItems.sortedByDescending { it.displayTimeMs }
             AppSortBy.MAH_PER_HOUR -> rawItems.sortedByDescending { it.mahPerHour }
         }
         return sorted.map { item ->

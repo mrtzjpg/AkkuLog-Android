@@ -4,8 +4,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Shapes
 import androidx.compose.ui.unit.dp
 
-val HeroCardShape = RoundedCornerShape(28.dp)
-val ExpressiveCardShape = RoundedCornerShape(24.dp)
+val HeroCardShape = RoundedCornerShape(26.dp)
+val ExpressiveCardShape = RoundedCornerShape(22.dp)
 val ListItemCardShape = RoundedCornerShape(16.dp)
 val PillShape = RoundedCornerShape(999.dp)
 

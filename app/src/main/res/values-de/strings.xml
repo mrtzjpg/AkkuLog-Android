@@ -188,4 +188,49 @@
     <string name="health_live_telemetry">Live-Akkusensoren</string>
     <string name="health_status_charging">Lädt</string>
     <string name="health_status_discharging">Entlädt</string>
+
+    <string name="sort_battery_percent">Akkuverbrauch (%)</string>
+    <string name="sort_screen_time">Bildschirmzeit</string>
+    <string name="action_reset_tracking">Messwerte zurücksetzen</string>
+
+    <!-- Bento Dashboard & Popups -->
+    <string name="bento_battery_info">Akkuinfo</string>
+    <string name="bento_state_charging">Aufladen</string>
+    <string name="bento_state_discharging">Entladen</string>
+    <string name="bento_remaining">Verbleibend</string>
+    <string name="bento_current_session">Aktuelle Sitzung</string>
+    <string name="bento_battery_health">Akkuzustand</string>
+    <string name="bento_verified">Verifiziert</string>
+    <string name="bento_weekly_score">Akku-Score</string>
+    <string name="bento_weekly_summary">Wöchentl. Zusammenfassung</string>
+    <string name="bento_rating_good">Gut</string>
+    <string name="bento_battery_rating">Akku-Bewertung</string>
+    <string name="bento_rating_desc">Geringer Verbrauch, ruhiger Standby und schonende Ladezyklen.</string>
+    <string name="bento_current_flow">Stromfluss</string>
+    <string name="bento_battery_temp">Akkutemperatur</string>
+    <string name="bento_app_usage">App-Nutzung</string>
+    <string name="bento_all_apps">Alle Apps</string>
+    <string name="bento_open_all_apps">Alle Apps &amp; Filter öffnen</string>
+    <string name="bento_tools_section">Werkzeuge</string>
+    <string name="bento_tool_shizuku">Shizuku-Aktionen</string>
+    <string name="bento_tool_alerts">Alarme &amp; Live-Tile</string>
+    <string name="bento_tool_export">Export &amp; Backup</string>
+    <string name="bento_tool_diagnostics">Diagnose &amp; Log</string>
+    <string name="bento_last_24h">Letzte 24 Stunden</string>
+    <string name="bento_since_unplugged">Seit Netzteil entfernt</string>
+    <string name="bento_remaining_time_title">Verbleibende Zeit</string>
+    <string name="bento_total_left">Insgesamt übrig</string>
+    <string name="bento_screen_on_left">Bildschirm an übrig</string>
+    <string name="bento_screen_off_left">Bildschirm aus übrig</string>
+    <string name="bento_power_curve">Stromverlauf</string>
+    <string name="bento_used">Genutzt</string>
+    <string name="bento_total_time">Gesamtzeit</string>
+    <string name="bento_screen_off_time">Bildschirm-aus-Zeit</string>
+    <string name="bento_health_why_title">Warum liegt der Akkustatus unter 100%?</string>
+    <string name="bento_health_why_desc">Lithium-Ionen-Akkus altern durch Ladezyklen und Wärme leicht, zudem schwankt die reale Zellenkapazität ab Werk minimal um den Nennwert.</string>
+    <string name="bento_history_title">Lade- &amp; Entladeverlauf</string>
+    <string name="bento_charged">Geladen</string>
+    <string name="bento_discharged">Entladen</string>
+    <string name="bento_current_info_note">Die Messung erfolgt direkt am Akku-Eingang und liegt durch Display- und Systemlast leicht unter der Netzteil-Nennleistung.</string>
+    <string name="bento_temp_high_legend">Hoch (&gt;= 40°C)</string>
 </resources>

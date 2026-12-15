@@ -55,9 +55,8 @@ enum class PowerContextFilter {
 }
 
 enum class AppSortBy {
-    MAH,
-    TIME,
-    BACKGROUND_SHARE,
+    BATTERY_PERCENT,
+    SCREEN_TIME,
     MAH_PER_HOUR
 }
 

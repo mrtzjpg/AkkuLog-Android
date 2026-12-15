@@ -186,4 +186,48 @@
     <string name="health_live_telemetry">实时电池传感器</string>
     <string name="health_status_charging">充电中</string>
     <string name="health_status_discharging">放电中</string>
+
+    <string name="sort_battery_percent">耗电占比 (%)</string>
+    <string name="sort_screen_time">亮屏时间</string>
+    <string name="action_reset_tracking">重置统计并重新校准</string>
+
+    <string name="bento_battery_info">电池信息</string>
+    <string name="bento_state_charging">充电中</string>
+    <string name="bento_state_discharging">放电中</string>
+    <string name="bento_remaining">预计剩余</string>
+    <string name="bento_current_session">当前周期</string>
+    <string name="bento_battery_health">电池健康</string>
+    <string name="bento_verified">已验证</string>
+    <string name="bento_weekly_score">电池评分</string>
+    <string name="bento_weekly_summary">每周摘要</string>
+    <string name="bento_rating_good">良好</string>
+    <string name="bento_battery_rating">电池评级</string>
+    <string name="bento_rating_desc">耗电均衡、温控良好且充电周期健康。</string>
+    <string name="bento_current_flow">实时电流</string>
+    <string name="bento_battery_temp">电池温度</string>
+    <string name="bento_app_usage">应用耗电</string>
+    <string name="bento_all_apps">全部应用</string>
+    <string name="bento_open_all_apps">查看全部应用与筛选</string>
+    <string name="bento_tools_section">工具</string>
+    <string name="bento_tool_shizuku">Shizuku 操作</string>
+    <string name="bento_tool_alerts">提醒与快捷磁贴</string>
+    <string name="bento_tool_export">导出与备份</string>
+    <string name="bento_tool_diagnostics">诊断与日志</string>
+    <string name="bento_last_24h">过去 24 小时</string>
+    <string name="bento_since_unplugged">自拔掉充电器</string>
+    <string name="bento_remaining_time_title">剩余续航时间</string>
+    <string name="bento_total_left">总计剩余</string>
+    <string name="bento_screen_on_left">亮屏剩余</string>
+    <string name="bento_screen_off_left">息屏剩余</string>
+    <string name="bento_power_curve">电流曲线</string>
+    <string name="bento_used">已消耗</string>
+    <string name="bento_total_time">总时长</string>
+    <string name="bento_screen_off_time">息屏时长</string>
+    <string name="bento_health_why_title">为什么健康度低于 100%？</string>
+    <string name="bento_health_why_desc">锂电池会随充放电循环与温度自然老化，出厂容量也存在微小公差。</string>
+    <string name="bento_history_title">充放电历史</string>
+    <string name="bento_charged">已充入</string>
+    <string name="bento_discharged">已消耗</string>
+    <string name="bento_current_info_note">测量点位于电池输入端，受屏幕与系统负载影响会略低于充电器标称功率。</string>
+    <string name="bento_temp_high_legend">偏高 (&gt;= 40°C)</string>
 </resources>

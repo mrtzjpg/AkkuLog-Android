@@ -187,4 +187,48 @@
     <string name="health_live_telemetry">लाइव बैटरी सेंसर</string>
     <string name="health_status_charging">चार्जिंग</string>
     <string name="health_status_discharging">डिस्चार्जिंग</string>
+
+    <string name="sort_battery_percent">बैटरी खपत (%)</string>
+    <string name="sort_screen_time">स्क्रीन समय</string>
+    <string name="action_reset_tracking">डेटा रीसेट करें</string>
+
+    <string name="bento_battery_info">बैटरी जानकारी</string>
+    <string name="bento_state_charging">चार्जिंग</string>
+    <string name="bento_state_discharging">डिस्चार्जिंग</string>
+    <string name="bento_remaining">शेष समय</string>
+    <string name="bento_current_session">वर्तमान सत्र</string>
+    <string name="bento_battery_health">बैटरी स्वास्थ्य</string>
+    <string name="bento_verified">सत्यापित</string>
+    <string name="bento_weekly_score">बैटरी स्कोर</string>
+    <string name="bento_weekly_summary">साप्ताहिक सारांश</string>
+    <string name="bento_rating_good">अच्छा</string>
+    <string name="bento_battery_rating">बैटरी रेटिंग</string>
+    <string name="bento_rating_desc">संतुलित खपत, कम तापमान और स्वस्थ चार्ज चक्र।</string>
+    <string name="bento_current_flow">विद्युत प्रवाह</string>
+    <string name="bento_battery_temp">बैटरी तापमान</string>
+    <string name="bento_app_usage">ऐप उपयोग</string>
+    <string name="bento_all_apps">सभी ऐप्स</string>
+    <string name="bento_open_all_apps">सभी ऐप्स और फ़िल्टर खोलें</string>
+    <string name="bento_tools_section">उपकरण</string>
+    <string name="bento_tool_shizuku">Shizuku क्रियाएँ</string>
+    <string name="bento_tool_alerts">अलर्ट और लाइव टाइल</string>
+    <string name="bento_tool_export">निर्यात और बैकअप</string>
+    <string name="bento_tool_diagnostics">निदान और लॉग</string>
+    <string name="bento_last_24h">पिछले 24 घंटे</string>
+    <string name="bento_since_unplugged">चार्जर हटाने के बाद</string>
+    <string name="bento_remaining_time_title">शेष समय</string>
+    <string name="bento_total_left">कुल शेष</string>
+    <string name="bento_screen_on_left">स्क्रीन ऑन शेष</string>
+    <string name="bento_screen_off_left">स्क्रीन ऑफ़ शेष</string>
+    <string name="bento_power_curve">करंट ग्राफ़</string>
+    <string name="bento_used">उपयोग</string>
+    <string name="bento_total_time">कुल समय</string>
+    <string name="bento_screen_off_time">स्क्रीन-ऑफ़ समय</string>
+    <string name="bento_health_why_title">बैटरी स्वास्थ्य 100% से कम क्यों है?</string>
+    <string name="bento_health_why_desc">लिथियम-आयन बैटरी चार्ज चक्र और तापमान के साथ धीरे-धीरे पुरानी होती है।</string>
+    <string name="bento_history_title">चार्ज और डिस्चार्ज इतिहास</string>
+    <string name="bento_charged">चार्ज</string>
+    <string name="bento_discharged">डिस्चार्ज</string>
+    <string name="bento_current_info_note">माप सीधे बैटरी इनपुट पर होता है, इसलिए चार्जर की रेटिंग से थोड़ा कम हो सकता है।</string>
+    <string name="bento_temp_high_legend">उच्च (&gt;= 40°C)</string>
 </resources>

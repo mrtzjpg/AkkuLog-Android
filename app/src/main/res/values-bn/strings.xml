@@ -187,4 +187,48 @@
     <string name="health_live_telemetry">লাইভ ব্যাটারি সেন্সর</string>
     <string name="health_status_charging">চার্জ হচ্ছে</string>
     <string name="health_status_discharging">ডিসচার্জ হচ্ছে</string>
+
+    <string name="sort_battery_percent">ব্যাটারি খরচ (%)</string>
+    <string name="sort_screen_time">স্ক্রিন সময়</string>
+    <string name="action_reset_tracking">পরিমাপ রিসেট করুন</string>
+
+    <string name="bento_battery_info">ব্যাটারি তথ্য</string>
+    <string name="bento_state_charging">চার্জ হচ্ছে</string>
+    <string name="bento_state_discharging">ডিসচার্জ হচ্ছে</string>
+    <string name="bento_remaining">অবশিষ্ট</string>
+    <string name="bento_current_session">বর্তমান সেশন</string>
+    <string name="bento_battery_health">ব্যাটারি অবস্থা</string>
+    <string name="bento_verified">যাচাইকৃত</string>
+    <string name="bento_weekly_score">ব্যাটারি স্কোর</string>
+    <string name="bento_weekly_summary">সাপ্তাহিক সারাংশ</string>
+    <string name="bento_rating_good">ভালো</string>
+    <string name="bento_battery_rating">ব্যাটারি মূল্যায়ন</string>
+    <string name="bento_rating_desc">সুষম খরচ, কম তাপমাত্রা এবং সুস্থ চার্জ চক্র।</string>
+    <string name="bento_current_flow">বিদ্যুৎ প্রবাহ</string>
+    <string name="bento_battery_temp">তাপমাত্রা</string>
+    <string name="bento_app_usage">অ্যাপ ব্যবহার</string>
+    <string name="bento_all_apps">সব অ্যাপ</string>
+    <string name="bento_open_all_apps">সব অ্যাপ ও ফিল্টার খুলুন</string>
+    <string name="bento_tools_section">টুলস</string>
+    <string name="bento_tool_shizuku">Shizuku অ্যাকশন</string>
+    <string name="bento_tool_alerts">অ্যালার্ট ও লাইভ টাইল</string>
+    <string name="bento_tool_export">রপ্তানি ও ব্যাকআপ</string>
+    <string name="bento_tool_diagnostics">ডায়াগনস্টিক ও লগ</string>
+    <string name="bento_last_24h">গত ২৪ ঘণ্টা</string>
+    <string name="bento_since_unplugged">চার্জার খোলার পর</string>
+    <string name="bento_remaining_time_title">অবশিষ্ট সময়</string>
+    <string name="bento_total_left">মোট বাকি</string>
+    <string name="bento_screen_on_left">স্ক্রিন অন বাকি</string>
+    <string name="bento_screen_off_left">স্ক্রিন অফ বাকি</string>
+    <string name="bento_power_curve">কারেন্ট গ্রাফ</string>
+    <string name="bento_used">ব্যবহৃত</string>
+    <string name="bento_total_time">মোট সময়</string>
+    <string name="bento_screen_off_time">স্ক্রিন-অফ সময়</string>
+    <string name="bento_health_why_title">ব্যাটারি স্বাস্থ্য ১০০%-এর নিচে কেন?</string>
+    <string name="bento_health_why_desc">চার্জ চক্র এবং তাপের কারণে লিথিয়াম-আয়ন ব্যাটারির ক্ষমতা ধীরে ধীরে কমে।</string>
+    <string name="bento_history_title">চার্জ ও ডিসচার্জ ইতিহাস</string>
+    <string name="bento_charged">চার্জড</string>
+    <string name="bento_discharged">ডিসচার্জড</string>
+    <string name="bento_current_info_note">সরাসরি ব্যাটারি ইনপুটে পরিমাপ করা হয়, তাই চার্জারের রেটিং থেকে কিছুটা কম হতে পারে।</string>
+    <string name="bento_temp_high_legend">বেশি (&gt;= 40°C)</string>
 </resources>

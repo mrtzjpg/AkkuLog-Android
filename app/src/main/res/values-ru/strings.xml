@@ -189,4 +189,48 @@
     <string name="health_live_telemetry">Датчики батареи</string>
     <string name="health_status_charging">Зарядка</string>
     <string name="health_status_discharging">Разрядка</string>
+
+    <string name="sort_battery_percent">Расход (%)</string>
+    <string name="sort_screen_time">Время экрана</string>
+    <string name="action_reset_tracking">Сбросить статистику</string>
+
+    <string name="bento_battery_info">Инфо о батарее</string>
+    <string name="bento_state_charging">Зарядка</string>
+    <string name="bento_state_discharging">Разрядка</string>
+    <string name="bento_remaining">Осталось</string>
+    <string name="bento_current_session">Текущая сессия</string>
+    <string name="bento_battery_health">Состояние АКБ</string>
+    <string name="bento_verified">Проверено</string>
+    <string name="bento_weekly_score">Оценка АКБ</string>
+    <string name="bento_weekly_summary">Сводка за неделю</string>
+    <string name="bento_rating_good">Хорошо</string>
+    <string name="bento_battery_rating">Оценка батареи</string>
+    <string name="bento_rating_desc">Умеренный расход, низкая температура и щадящие циклы.</string>
+    <string name="bento_current_flow">Сила тока</string>
+    <string name="bento_battery_temp">Температура</string>
+    <string name="bento_app_usage">Расход приложений</string>
+    <string name="bento_all_apps">Все приложения</string>
+    <string name="bento_open_all_apps">Все приложения и фильтры</string>
+    <string name="bento_tools_section">Инструменты</string>
+    <string name="bento_tool_shizuku">Действия Shizuku</string>
+    <string name="bento_tool_alerts">Уведомления и плитка</string>
+    <string name="bento_tool_export">Экспорт и копия</string>
+    <string name="bento_tool_diagnostics">Диагностика и лог</string>
+    <string name="bento_last_24h">Последние 24 часа</string>
+    <string name="bento_since_unplugged">С отключения ЗУ</string>
+    <string name="bento_remaining_time_title">Оставшееся время</string>
+    <string name="bento_total_left">Всего осталось</string>
+    <string name="bento_screen_on_left">Экран включён</string>
+    <string name="bento_screen_off_left">Экран выключен</string>
+    <string name="bento_power_curve">График тока</string>
+    <string name="bento_used">Использовано</string>
+    <string name="bento_total_time">Общее время</string>
+    <string name="bento_screen_off_time">Без экрана</string>
+    <string name="bento_health_why_title">Почему ёмкость ниже 100%?</string>
+    <string name="bento_health_why_desc">Литий-ионные аккумуляторы постепенно изнашиваются от циклов и нагрева.</string>
+    <string name="bento_history_title">История заряда и разряда</string>
+    <string name="bento_charged">Заряжено</string>
+    <string name="bento_discharged">Разряжено</string>
+    <string name="bento_current_info_note">Измеряется на входе аккумулятора с учётом текущего потребления системы.</string>
+    <string name="bento_temp_high_legend">Высокая (&gt;= 40°C)</string>
 </resources>

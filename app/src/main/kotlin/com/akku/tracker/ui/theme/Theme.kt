@@ -12,35 +12,35 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 
 private val FallbackLightColors = lightColorScheme(
-    primary = PixelGreenPrimaryLight,
-    onPrimary = PixelGreenOnPrimaryLight,
-    primaryContainer = PixelGreenContainerLight,
-    onPrimaryContainer = PixelGreenOnContainerLight,
-    secondary = PixelTealSecondaryLight,
-    secondaryContainer = PixelTealContainerLight,
-    tertiary = PixelBlueTertiaryLight,
-    tertiaryContainer = PixelBlueContainerLight,
-    background = PixelSurfaceLight,
-    surface = PixelSurfaceLight,
-    surfaceContainerLow = PixelSurfaceLowLight,
-    surfaceContainer = PixelSurfaceContainerLight,
-    surfaceContainerHigh = PixelSurfaceHighLight
+    primary = BentoIndigoPrimaryLight,
+    onPrimary = BentoOnPrimaryLight,
+    primaryContainer = BentoLavenderContainerLight,
+    onPrimaryContainer = BentoOnLavenderContainerLight,
+    secondary = BentoSlateSecondaryLight,
+    secondaryContainer = BentoSecondaryContainerLight,
+    tertiary = BentoTealTertiaryLight,
+    tertiaryContainer = BentoTertiaryContainerLight,
+    background = BentoSurfaceLight,
+    surface = BentoSurfaceLight,
+    surfaceContainerLow = BentoSurfaceLowLight,
+    surfaceContainer = BentoSurfaceContainerLight,
+    surfaceContainerHigh = BentoSurfaceHighLight
 )
 
 private val FallbackDarkColors = darkColorScheme(
-    primary = PixelGreenPrimaryDark,
-    onPrimary = PixelGreenOnPrimaryDark,
-    primaryContainer = PixelGreenContainerDark,
-    onPrimaryContainer = PixelGreenOnContainerDark,
-    secondary = PixelTealSecondaryDark,
-    secondaryContainer = PixelTealContainerDark,
-    tertiary = PixelBlueTertiaryDark,
-    tertiaryContainer = PixelBlueContainerDark,
-    background = PixelSurfaceDark,
-    surface = PixelSurfaceDark,
-    surfaceContainerLow = PixelSurfaceLowDark,
-    surfaceContainer = PixelSurfaceContainerDark,
-    surfaceContainerHigh = PixelSurfaceHighDark
+    primary = BentoIndigoPrimaryDark,
+    onPrimary = BentoOnPrimaryDark,
+    primaryContainer = BentoLavenderContainerDark,
+    onPrimaryContainer = BentoOnLavenderContainerDark,
+    secondary = BentoSlateSecondaryDark,
+    secondaryContainer = BentoSecondaryContainerDark,
+    tertiary = BentoTealTertiaryDark,
+    tertiaryContainer = BentoTertiaryContainerDark,
+    background = BentoSurfaceDark,
+    surface = BentoSurfaceDark,
+    surfaceContainerLow = BentoSurfaceLowDark,
+    surfaceContainer = BentoSurfaceContainerDark,
+    surfaceContainerHigh = BentoSurfaceHighDark
 )
 
 @Composable
@@ -64,9 +64,9 @@ fun AkkuTheme(
             background = Color.Black,
             surface = Color.Black,
             surfaceContainerLowest = Color.Black,
-            surfaceContainerLow = Color(0xFF0A0A0A),
-            surfaceContainer = Color(0xFF121212),
-            surfaceContainerHigh = Color(0xFF1A1A1A)
+            surfaceContainerLow = Color(0xFF0B0B0E),
+            surfaceContainer = Color(0xFF131318),
+            surfaceContainerHigh = Color(0xFF1C1C23)
         )
     } else {
         baseScheme

@@ -191,4 +191,48 @@
     <string name="health_live_telemetry">مستشعرات البطارية المباشرة</string>
     <string name="health_status_charging">جارٍ الشحن</string>
     <string name="health_status_discharging">جارٍ التفريغ</string>
+
+    <string name="sort_battery_percent">استهلاك البطارية (%)</string>
+    <string name="sort_screen_time">وقت الشاشة</string>
+    <string name="action_reset_tracking">إعادة ضبط القياسات</string>
+
+    <string name="bento_battery_info">معلومات البطارية</string>
+    <string name="bento_state_charging">شحن</string>
+    <string name="bento_state_discharging">تفريغ</string>
+    <string name="bento_remaining">المتبقي</string>
+    <string name="bento_current_session">الجلسة الحالية</string>
+    <string name="bento_battery_health">حالة البطارية</string>
+    <string name="bento_verified">تم التحقق</string>
+    <string name="bento_weekly_score">تقييم البطارية</string>
+    <string name="bento_weekly_summary">ملخص الأسبوع</string>
+    <string name="bento_rating_good">جيد</string>
+    <string name="bento_battery_rating">تقييم الأداء</string>
+    <string name="bento_rating_desc">استهلاك متوازن وحرارة منخفضة ودورات شحن صحية.</string>
+    <string name="bento_current_flow">التيار الكهربائي</string>
+    <string name="bento_battery_temp">حرارة البطارية</string>
+    <string name="bento_app_usage">استخدام التطبيقات</string>
+    <string name="bento_all_apps">كل التطبيقات</string>
+    <string name="bento_open_all_apps">فتح كل التطبيقات والفلاتر</string>
+    <string name="bento_tools_section">الأدوات</string>
+    <string name="bento_tool_shizuku">إجراءات Shizuku</string>
+    <string name="bento_tool_alerts">التنبيهات واللوحة</string>
+    <string name="bento_tool_export">التصدير والنسخ</string>
+    <string name="bento_tool_diagnostics">التشخيص والسجل</string>
+    <string name="bento_last_24h">آخر 24 ساعة</string>
+    <string name="bento_since_unplugged">منذ فصل الشاحن</string>
+    <string name="bento_remaining_time_title">الوقت المتبقي</string>
+    <string name="bento_total_left">الإجمالي المتبقي</string>
+    <string name="bento_screen_on_left">تشغيل الشاشة</string>
+    <string name="bento_screen_off_left">إيقاف الشاشة</string>
+    <string name="bento_power_curve">منحنى التيار</string>
+    <string name="bento_used">مستخدم</string>
+    <string name="bento_total_time">الوقت الكلي</string>
+    <string name="bento_screen_off_time">وقت إطفاء الشاشة</string>
+    <string name="bento_health_why_title">لماذا حالة البطارية أقل من 100%؟</string>
+    <string name="bento_health_why_desc">تتقادم بطاريات الليثيوم تدريجياً مع دورات الشحن والحرارة.</string>
+    <string name="bento_history_title">سجل الشحن والتفريغ</string>
+    <string name="bento_charged">مشحون</string>
+    <string name="bento_discharged">مفرغ</string>
+    <string name="bento_current_info_note">يتم القياس عند مدخل البطارية مباشرة لذا يختلف قليلاً عن قدرة الشاحن الاسمية.</string>
+    <string name="bento_temp_high_legend">مرتفعة (&gt;= 40°C)</string>
 </resources>

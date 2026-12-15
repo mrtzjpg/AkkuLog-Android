@@ -271,6 +271,20 @@ class SettingsViewModel(
         }
     }
 
+
+    fun resetAllTrackingData() {
+        viewModelScope.launch {
+            container.batteryRepository.resetAllTrackingData()
+            container.preferencesRepository.recordSnapshotStatus(
+                source = container.preferencesRepository.preferencesFlow.first().lastActiveSource,
+                timestampMillis = 0L,
+                fallbackReason = null
+            )
+            container.snapshotCoordinator.runSnapshotDetailed("reset_baseline")
+            statusMessageFlow.value = "Tracking reset & baseline captured"
+        }
+    }
+
     fun seedDemoHistory() {
         viewModelScope.launch {
             container.batteryRepository.seedDemoHistoryIfEmpty(force = true)

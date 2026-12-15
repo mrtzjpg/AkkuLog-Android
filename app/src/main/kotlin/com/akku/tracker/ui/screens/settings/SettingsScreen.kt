@@ -124,6 +124,7 @@ fun SettingsScreen(
         onExportJson = { jsonExporter.launch("akkulog_backup.json") },
         onRestoreJson = { jsonImporter.launch(arrayOf("application/json")) },
         onSeedDemo = viewModel::seedDemoHistory,
+        onResetTracking = viewModel::resetAllTrackingData,
         onRunSnapshotNow = viewModel::runManualSnapshotNow,
         onRunShizukuDiagnostics = viewModel::runShizukuDiagnostics,
         onCopyLog = {
@@ -156,6 +157,7 @@ internal fun SettingsScreenContent(
     onExportJson: () -> Unit,
     onRestoreJson: () -> Unit,
     onSeedDemo: () -> Unit,
+    onResetTracking: () -> Unit,
     onRunSnapshotNow: () -> Unit,
     onRunShizukuDiagnostics: () -> Unit,
     onCopyLog: () -> Unit,
@@ -484,6 +486,13 @@ internal fun SettingsScreenContent(
                             Text(stringResource(R.string.action_load_demo))
                         }
                     }
+
+                    OutlinedButton(
+                        onClick = onResetTracking,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(stringResource(R.string.action_reset_tracking))
+                    }
                 }
             }
         }
@@ -644,6 +653,7 @@ private fun SettingsScreenPreview() {
             onExportJson = {},
             onRestoreJson = {},
             onSeedDemo = {},
+            onResetTracking = {},
             onRunSnapshotNow = {},
             onRunShizukuDiagnostics = {},
             onCopyLog = {},

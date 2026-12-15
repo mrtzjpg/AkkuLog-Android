@@ -59,21 +59,21 @@ class SnapshotCoordinator(
         val previousMap = repository.getPreviousSnapshotsMap()
         val isInitialRun = previousMap.isEmpty()
 
+        // Never dump pre-existing multi-day dumpsys batterystats backlog into "Today" on first install;
+        // establish baseline first and record accurate deltas from this point onward.
         val deltaResult = deltaEngine.computeDeltas(
             dateIso = dateIso,
             capturedAtMillis = now,
             isCharging = snapshot.deviceSample.isCharging,
             samples = snapshot.appSamples,
             previousSnapshots = previousMap,
-            // Seed today's initial delta for BOTH Shizuku and Standard API so the first run populates daily_app_stats immediately
-            seedInitialDelta = isInitialRun
+            seedInitialDelta = false
         )
 
         val installedMeta = appsInspector.inspectAll()
         val installedPackages = installedMeta.keys
         val uninstalled = previousMap.keys.filter { it !in installedPackages }.toSet()
 
-        // Always sync version records from both active samples AND installed packages
         val versionMap = LinkedHashMap<String, AppVersionRecord>(installedMeta.size)
         for (meta in installedMeta.values) {
             if (meta.versionCode > 0L) {
@@ -106,13 +106,21 @@ class SnapshotCoordinator(
         val sumBgMah = deltaResult.dailyDeltas.sumOf {
             if (snapshot.deviceSample.isCharging) it.chargingBgMah else it.backgroundMah
         }
-        val sumFgMs = deltaResult.dailyDeltas.sumOf { it.foregroundTimeMs }
-        val sumBgMs = deltaResult.dailyDeltas.sumOf { it.backgroundTimeMs }
+
+        // Compute real wall-clock screen-on / screen-off duration since previous snapshot
+        // (never sum overlapping per-app foreground times across 100+ apps).
+        val elapsedSincePrevMs = if (prefs.lastSnapshotMillis > 0L && now > prefs.lastSnapshotMillis) {
+            (now - prefs.lastSnapshotMillis).coerceIn(0L, 3_600_000L)
+        } else {
+            0L
+        }
+        val deviceScreenOnDeltaMs = if (snapshot.deviceSample.isScreenOn) elapsedSincePrevMs else 0L
+        val deviceScreenOffDeltaMs = if (!snapshot.deviceSample.isScreenOn) elapsedSincePrevMs else 0L
 
         val hourlyDelta = HourlyDeviceStat(
             timestampHour = hourBucket,
-            screenOnMs = sumFgMs.coerceAtMost(3_600_000L),
-            screenOffMs = if (snapshot.deviceSample.isScreenOn) 0L else sumBgMs.coerceAtMost(3_600_000L),
+            screenOnMs = deviceScreenOnDeltaMs,
+            screenOffMs = deviceScreenOffDeltaMs,
             screenOnMah = sumFgMah,
             screenOffMah = sumBgMah,
             avgTempCelsius = snapshot.deviceSample.temperatureCelsius,

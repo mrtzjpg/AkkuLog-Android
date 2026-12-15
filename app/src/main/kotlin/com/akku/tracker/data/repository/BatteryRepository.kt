@@ -297,6 +297,18 @@ class BatteryRepository(
         Result.success(payload.dailyAppStats.size)
     }
 
+
+    suspend fun resetAllTrackingData() = withContext(Dispatchers.IO) {
+        database.withTransaction {
+            dailyDao.deleteAll()
+            hourlyDao.deleteAll()
+            snapshotDao.deleteAll()
+            versionDao.deleteAll()
+            chargingDao.deleteAll()
+            healthDao.deleteAll()
+        }
+    }
+
     suspend fun seedDemoHistoryIfEmpty(force: Boolean = false) = withContext(Dispatchers.IO) {
         if (!force && dailyDao.getAll().isNotEmpty()) return@withContext
 

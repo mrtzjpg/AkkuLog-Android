@@ -187,4 +187,48 @@
     <string name="health_live_telemetry">Sensores en vivo</string>
     <string name="health_status_charging">Cargando</string>
     <string name="health_status_discharging">Descargando</string>
+
+    <string name="sort_battery_percent">Consumo (%)</string>
+    <string name="sort_screen_time">Tiempo de pantalla</string>
+    <string name="action_reset_tracking">Reiniciar mediciones</string>
+
+    <string name="bento_battery_info">Info de batería</string>
+    <string name="bento_state_charging">Cargando</string>
+    <string name="bento_state_discharging">Descargando</string>
+    <string name="bento_remaining">Restante</string>
+    <string name="bento_current_session">Sesión actual</string>
+    <string name="bento_battery_health">Estado de batería</string>
+    <string name="bento_verified">Verificado</string>
+    <string name="bento_weekly_score">Puntuación</string>
+    <string name="bento_weekly_summary">Resumen semanal</string>
+    <string name="bento_rating_good">Bueno</string>
+    <string name="bento_battery_rating">Valoración</string>
+    <string name="bento_rating_desc">Descarga equilibrada, temperatura baja y ciclos saludables.</string>
+    <string name="bento_current_flow">Corriente eléctrica</string>
+    <string name="bento_battery_temp">Temperatura</string>
+    <string name="bento_app_usage">Uso de apps</string>
+    <string name="bento_all_apps">Todas las apps</string>
+    <string name="bento_open_all_apps">Abrir todas las apps y filtros</string>
+    <string name="bento_tools_section">Herramientas</string>
+    <string name="bento_tool_shizuku">Acciones Shizuku</string>
+    <string name="bento_tool_alerts">Alertas y Tile</string>
+    <string name="bento_tool_export">Exportar y copia</string>
+    <string name="bento_tool_diagnostics">Diagnóstico y log</string>
+    <string name="bento_last_24h">Últimas 24 horas</string>
+    <string name="bento_since_unplugged">Desde desconexión</string>
+    <string name="bento_remaining_time_title">Tiempo restante</string>
+    <string name="bento_total_left">Total restante</string>
+    <string name="bento_screen_on_left">Pantalla activa</string>
+    <string name="bento_screen_off_left">Pantalla apagada</string>
+    <string name="bento_power_curve">Curva de corriente</string>
+    <string name="bento_used">Usado</string>
+    <string name="bento_total_time">Tiempo total</string>
+    <string name="bento_screen_off_time">Tiempo en reposo</string>
+    <string name="bento_health_why_title">¿Por qué está por debajo del 100%?</string>
+    <string name="bento_health_why_desc">Las baterías de litio envejecen gradualmente con los ciclos y la temperatura.</string>
+    <string name="bento_history_title">Historial de carga y descarga</string>
+    <string name="bento_charged">Cargado</string>
+    <string name="bento_discharged">Descargado</string>
+    <string name="bento_current_info_note">Medido directamente en la batería, por lo que difiere ligeramente de la potencia nominal del cargador.</string>
+    <string name="bento_temp_high_legend">Alta (&gt;= 40°C)</string>
 </resources>

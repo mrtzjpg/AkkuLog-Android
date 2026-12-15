@@ -200,4 +200,49 @@
     <string name="health_live_telemetry">Live battery sensors</string>
     <string name="health_status_charging">Charging</string>
     <string name="health_status_discharging">Discharging</string>
+
+    <string name="sort_battery_percent">Battery usage (%)</string>
+    <string name="sort_screen_time">Screen time</string>
+    <string name="action_reset_tracking">Reset tracking &amp; re-baseline</string>
+
+    <!-- Bento Dashboard & Popups -->
+    <string name="bento_battery_info">Battery info</string>
+    <string name="bento_state_charging">Charging</string>
+    <string name="bento_state_discharging">Discharging</string>
+    <string name="bento_remaining">Remaining</string>
+    <string name="bento_current_session">Current session</string>
+    <string name="bento_battery_health">Battery health</string>
+    <string name="bento_verified">Verified</string>
+    <string name="bento_weekly_score">Battery score</string>
+    <string name="bento_weekly_summary">Weekly summary</string>
+    <string name="bento_rating_good">Good</string>
+    <string name="bento_battery_rating">Battery rating</string>
+    <string name="bento_rating_desc">Balanced discharge, cool thermals, and healthy charge cycles.</string>
+    <string name="bento_current_flow">Electric current</string>
+    <string name="bento_battery_temp">Battery temperature</string>
+    <string name="bento_app_usage">App usage</string>
+    <string name="bento_all_apps">All apps</string>
+    <string name="bento_open_all_apps">Open full app usage &amp; filters</string>
+    <string name="bento_tools_section">Tools</string>
+    <string name="bento_tool_shizuku">Shizuku actions</string>
+    <string name="bento_tool_alerts">Alerts &amp; Live Tile</string>
+    <string name="bento_tool_export">Export &amp; Backup</string>
+    <string name="bento_tool_diagnostics">Diagnostics &amp; Log</string>
+    <string name="bento_last_24h">Last 24 hours</string>
+    <string name="bento_since_unplugged">Since unplugged</string>
+    <string name="bento_remaining_time_title">Remaining time</string>
+    <string name="bento_total_left">Total left</string>
+    <string name="bento_screen_on_left">Screen on left</string>
+    <string name="bento_screen_off_left">Screen off left</string>
+    <string name="bento_power_curve">Current trend</string>
+    <string name="bento_used">Used</string>
+    <string name="bento_total_time">Total time</string>
+    <string name="bento_screen_off_time">Screen-off time</string>
+    <string name="bento_health_why_title">Why is battery health below 100%?</string>
+    <string name="bento_health_why_desc">Lithium-ion batteries naturally age with charge cycles and heat, and manufacturing tolerances vary slightly around nominal design capacity.</string>
+    <string name="bento_history_title">Charge &amp; discharge history</string>
+    <string name="bento_charged">Charged</string>
+    <string name="bento_discharged">Discharged</string>
+    <string name="bento_current_info_note">Measured directly at the battery terminals, which can differ slightly from charger wattage due to screen and system load.</string>
+    <string name="bento_temp_high_legend">High (&gt;= 40°C)</string>
 </resources>
