@@ -140,7 +140,7 @@
     <string name="lang_system_default">সিস্টেম ডিফল্ট</string>
 
     <string name="notif_channel_charging_name">লাইভ চার্জিং আপডেট</string>
-    <string name="notif_channel_charging_desc">চার্জিং অগ্রগতি, ৮০%/১০০% ETA এবং ওয়াট দেখায়</string>
+    <string name="notif_channel_charging_desc" formatted="false">চার্জিং অগ্রগতি, ৮০%/১০০% ETA এবং ওয়াট দেখায়</string>
     <string name="notif_channel_anomaly_name">ব্যাটারি সতর্কতা</string>
     <string name="notif_channel_anomaly_desc">বেসলাইনের চেয়ে বেশি খরচ হলে জানায়</string>
     <string name="notif_charging_title">চার্জ হচ্ছে · %1$d%%</string>

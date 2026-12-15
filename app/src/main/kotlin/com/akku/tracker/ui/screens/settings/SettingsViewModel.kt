@@ -146,8 +146,7 @@ class SettingsViewModel(
                         append(" · Versions: ${summary.versionsSynced}")
                         if (summary.resetCount > 0) append(" · Resets: ${summary.resetCount}")
                         if (!summary.fallbackReason.isNullOrBlank()) {
-                            append("
-Fallback: ${summary.fallbackReason}")
+                            append("\nFallback: ${summary.fallbackReason}")
                         }
                     }
                     lastSnapshotReportFlow.value = report

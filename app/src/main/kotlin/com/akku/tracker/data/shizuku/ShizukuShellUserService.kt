@@ -29,8 +29,7 @@ class ShizukuShellUserService(
                 var line: String?
                 while (reader.readLine().also { line = it } != null) {
                     if (output.length < MAX_DIRECT_BINDER_CHARS) {
-                        output.append(line).append('
-')
+                        output.append(line).append('\n')
                     }
                 }
             }
@@ -83,8 +82,7 @@ class ShizukuShellUserService(
                     } catch (t: Throwable) {
                         runCatching {
                             ParcelFileDescriptor.AutoCloseOutputStream(writeEnd).use { out ->
-                                out.write("ERR:${t.javaClass.simpleName}:${t.message}
-".toByteArray(Charsets.UTF_8))
+                                out.write("ERR:${t.javaClass.simpleName}:${t.message}\n".toByteArray(Charsets.UTF_8))
                             }
                         }
                     } finally {

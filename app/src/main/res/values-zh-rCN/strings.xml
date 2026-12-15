@@ -140,7 +140,7 @@
     <string name="lang_system_default">跟随系统</string>
 
     <string name="notif_channel_charging_name">实时充电更新</string>
-    <string name="notif_channel_charging_desc">显示充电进度、充至 80%/100% 预计时间与功率</string>
+    <string name="notif_channel_charging_desc" formatted="false">显示充电进度、充至 80%/100% 预计时间与功率</string>
     <string name="notif_channel_anomaly_name">异常耗电告警</string>
     <string name="notif_channel_anomaly_desc">在应用耗电明显超出基线时通知</string>
     <string name="notif_charging_title">充电中 · %1$d%%</string>

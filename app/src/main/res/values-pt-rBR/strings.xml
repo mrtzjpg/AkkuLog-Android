@@ -140,7 +140,7 @@
     <string name="lang_system_default">Padrão do sistema</string>
 
     <string name="notif_channel_charging_name">Carga ao vivo</string>
-    <string name="notif_channel_charging_desc">Mostra progresso, ETA 80%/100% e potência</string>
+    <string name="notif_channel_charging_desc" formatted="false">Mostra progresso, ETA 80%/100% e potência</string>
     <string name="notif_channel_anomaly_name">Alertas de consumo</string>
     <string name="notif_channel_anomaly_desc">Notifica consumo acima da linha de base</string>
     <string name="notif_charging_title">Carregando · %1$d%%</string>

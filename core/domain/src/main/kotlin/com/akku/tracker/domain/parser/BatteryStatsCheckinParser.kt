@@ -146,7 +146,7 @@ class BatteryStatsCheckinParser {
         )
     }
 
-    private fun String.cleanToken(): String = trim().removeSurrounding(""")
+    private fun String.cleanToken(): String = trim().removeSurrounding("\"")
 
     private fun buildAppSamples(
         uidToPackages: Map<Int, Set<String>>,

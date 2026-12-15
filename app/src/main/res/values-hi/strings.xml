@@ -140,7 +140,7 @@
     <string name="lang_system_default">सिस्टम डिफ़ॉल्ट</string>
 
     <string name="notif_channel_charging_name">लाइव चार्जिंग अपडेट</string>
-    <string name="notif_channel_charging_desc">चार्जिंग प्रगति, 80%/100% ETA और पावर दिखाता है</string>
+    <string name="notif_channel_charging_desc" formatted="false">चार्जिंग प्रगति, 80%/100% ETA और पावर दिखाता है</string>
     <string name="notif_channel_anomaly_name">बैटरी खपत अलर्ट</string>
     <string name="notif_channel_anomaly_desc">बेसलाइन से अधिक खपत होने पर सूचित करता है</string>
     <string name="notif_charging_title">चार्ज हो रहा है · %1$d%%</string>

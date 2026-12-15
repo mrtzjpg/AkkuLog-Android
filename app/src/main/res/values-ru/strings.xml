@@ -140,7 +140,7 @@
     <string name="lang_system_default">Системный</string>
 
     <string name="notif_channel_charging_name">Ход зарядки</string>
-    <string name="notif_channel_charging_desc">Показывает прогресс зарядки, ETA 80%/100% и мощность</string>
+    <string name="notif_channel_charging_desc" formatted="false">Показывает прогресс зарядки, ETA 80%/100% и мощность</string>
     <string name="notif_channel_anomaly_name">Предупреждения о расходе</string>
     <string name="notif_channel_anomaly_desc">Уведомляет об аномально высоком расходе батареи</string>
     <string name="notif_charging_title">Зарядка · %1$d%%</string>

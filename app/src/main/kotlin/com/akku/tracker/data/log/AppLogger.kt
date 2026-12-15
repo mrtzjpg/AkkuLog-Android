@@ -102,8 +102,7 @@ object AppLogger {
                 append(entry.tag)
                 append(": ")
                 append(entry.message)
-                append('
-')
+                append('\n')
             }
         }
     }

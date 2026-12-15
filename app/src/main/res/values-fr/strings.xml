@@ -140,7 +140,7 @@
     <string name="lang_system_default">Langue du système</string>
 
     <string name="notif_channel_charging_name">Mises à jour de charge</string>
-    <string name="notif_channel_charging_desc">Affiche la progression, l’ETA 80%/100% et la puissance</string>
+    <string name="notif_channel_charging_desc" formatted="false">Affiche la progression, l’ETA 80%/100% et la puissance</string>
     <string name="notif_channel_anomaly_name">Alertes de consommation</string>
     <string name="notif_channel_anomaly_desc">Signale une consommation anormalement élevée</string>
     <string name="notif_charging_title">En charge · %1$d%%</string>

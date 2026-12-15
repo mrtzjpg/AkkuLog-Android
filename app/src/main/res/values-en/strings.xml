@@ -152,7 +152,7 @@
 
     <!-- Notifications & QS Tile -->
     <string name="notif_channel_charging_name">Charging Live Updates</string>
-    <string name="notif_channel_charging_desc">Shows charging progress, ETA to 80%/100%, and power</string>
+    <string name="notif_channel_charging_desc" formatted="false">Shows charging progress, ETA to 80%/100%, and power</string>
     <string name="notif_channel_anomaly_name">Battery Drain Alerts</string>
     <string name="notif_channel_anomaly_desc">Notifies when an app drains significantly more than its baseline</string>
     <string name="notif_charging_title">Charging · %1$d%%</string>
