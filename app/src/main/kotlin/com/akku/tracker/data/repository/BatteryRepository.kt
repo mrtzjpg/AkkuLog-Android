@@ -9,14 +9,17 @@ import com.akku.tracker.data.db.ChargingSessionEntity
 import com.akku.tracker.data.db.ContextEnergySplitRow
 import com.akku.tracker.data.db.DailyAppStatEntity
 import com.akku.tracker.data.db.DailyEnergyPointRow
+import com.akku.tracker.data.db.HourlyAppStatEntity
 import com.akku.tracker.data.db.HourlyDeviceStatEntity
 import com.akku.tracker.data.db.LastSnapshotEntity
+import com.akku.tracker.data.db.TelemetrySampleEntity
 import com.akku.tracker.data.provider.InstalledAppsInspector
 import com.akku.tracker.domain.engine.BaselineEngine
 import com.akku.tracker.domain.export.ExportSerializer
 import com.akku.tracker.domain.model.AnomalyFinding
 import com.akku.tracker.domain.model.AppBaseline
 import com.akku.tracker.domain.model.AppCategory
+import com.akku.tracker.domain.model.AppUsageColorGroup
 import com.akku.tracker.domain.model.AppVersionRecord
 import com.akku.tracker.domain.model.BatteryHealthRecord
 import com.akku.tracker.domain.model.ChargerType
@@ -24,9 +27,11 @@ import com.akku.tracker.domain.model.ChargingSession
 import com.akku.tracker.domain.model.DailyAppStat
 import com.akku.tracker.domain.model.DataSource
 import com.akku.tracker.domain.model.ExportBackupPayload
+import com.akku.tracker.domain.model.HourlyAppStat
 import com.akku.tracker.domain.model.HourlyDeviceStat
 import com.akku.tracker.domain.model.LastAppSnapshot
 import com.akku.tracker.domain.model.NetworkType
+import com.akku.tracker.domain.model.TelemetrySample
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -45,6 +50,8 @@ class BatteryRepository(
 
     private val dailyDao = database.dailyAppStatDao()
     private val hourlyDao = database.hourlyDeviceStatDao()
+    private val hourlyAppDao = database.hourlyAppStatDao()
+    private val telemetryDao = database.telemetrySampleDao()
     private val snapshotDao = database.lastSnapshotDao()
     private val versionDao = database.appVersionHistoryDao()
     private val chargingDao = database.chargingSessionDao()
@@ -56,6 +63,11 @@ class BatteryRepository(
     fun observeDailySeries(startDate: String, endDate: String): Flow<List<DailyEnergyPointRow>> =
         dailyDao.observeDailyEnergySeries(startDate, endDate)
 
+    fun observeDailyStatsSince(daysBack: Int = 14): Flow<List<DailyAppStat>> {
+        val since = LocalDate.now().minusDays(daysBack.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
+        return dailyDao.observeSinceDate(since).map { list -> list.map { it.toDomain() } }
+    }
+
     fun observeAppHistory(packageName: String): Flow<List<DailyAppStat>> =
         dailyDao.observeAppHistory(packageName).map { list -> list.map { it.toDomain() } }
 
@@ -65,6 +77,19 @@ class BatteryRepository(
     fun observeHourlyDeviceStats(daysBack: Int = 30): Flow<List<HourlyDeviceStat>> {
         val since = System.currentTimeMillis() - daysBack * 86_400_000L
         return hourlyDao.observeSince(since).map { list -> list.map { it.toDomain() } }
+    }
+
+    fun observeHourlyAppStatsBetween(startMillis: Long, endMillis: Long): Flow<List<HourlyAppStat>> =
+        hourlyAppDao.observeBetween(startMillis, endMillis).map { list -> list.map { it.toDomain() } }
+
+    fun observeHourlyAppStatsSince(hoursBack: Int = 168): Flow<List<HourlyAppStat>> {
+        val since = System.currentTimeMillis() - hoursBack * 3_600_000L
+        return hourlyAppDao.observeSince(since).map { list -> list.map { it.toDomain() } }
+    }
+
+    fun observeTelemetrySamplesSince(hoursBack: Int = 24): Flow<List<TelemetrySample>> {
+        val since = System.currentTimeMillis() - hoursBack * 3_600_000L
+        return telemetryDao.observeSince(since).map { list -> list.map { it.toDomain() } }
     }
 
     fun observeChargingSessions(): Flow<List<ChargingSession>> =
@@ -87,10 +112,54 @@ class BatteryRepository(
     suspend fun getLatestHealthLog(): BatteryHealthRecord? =
         healthDao.getLatest()?.toDomain()
 
+    suspend fun getLatestTelemetrySample(): TelemetrySample? =
+        telemetryDao.getLatest()?.toDomain()
+
+    suspend fun recordTelemetrySample(sample: TelemetrySample) {
+        telemetryDao.insert(sample.toEntity())
+        telemetryDao.pruneOlderThan(sample.timestampMillis - 7L * 86_400_000L)
+    }
+
+    suspend fun recordTelemetrySamplesBatch(samples: List<TelemetrySample>) {
+        if (samples.isEmpty()) return
+        database.withTransaction {
+            telemetryDao.insertAll(samples.map { it.toEntity() })
+            val latestTs = samples.maxOf { it.timestampMillis }
+            telemetryDao.pruneOlderThan(latestTs - 7L * 86_400_000L)
+        }
+    }
+
+    suspend fun recordHardwareHealthIfChanged(
+        timestampMillis: Long,
+        hardwareFullCapacityMah: Double,
+        designCapacityMah: Double,
+        cycleCount: Double,
+        tempCelsius: Float
+    ) {
+        val latest = healthDao.getLatest()
+        val shouldInsert = latest == null ||
+            kotlin.math.abs(latest.estimatedFullCapacityMah - hardwareFullCapacityMah) >= 15.0 ||
+            kotlin.math.abs(latest.designCapacityMah - designCapacityMah) >= 15.0 ||
+            kotlin.math.abs(latest.cycleCount - cycleCount) >= 0.5
+        if (shouldInsert) {
+            healthDao.insert(
+                BatteryHealthLogEntity(
+                    recordedAt = timestampMillis,
+                    estimatedFullCapacityMah = hardwareFullCapacityMah,
+                    designCapacityMah = designCapacityMah,
+                    cycleCount = cycleCount,
+                    maxTempCelsius = tempCelsius
+                )
+            )
+        }
+    }
+
     suspend fun persistSnapshotDelta(
         dailyDeltas: List<DailyAppStat>,
+        hourlyAppDeltas: List<HourlyAppStat>,
         updatedSnapshots: List<LastAppSnapshot>,
         hourlyDelta: HourlyDeviceStat,
+        telemetrySample: TelemetrySample,
         versionRecords: List<AppVersionRecord>,
         uninstalledPackages: Set<String>
     ) {
@@ -124,6 +193,24 @@ class BatteryRepository(
                 dailyDao.upsertAll(merged)
             }
 
+            if (hourlyAppDeltas.isNotEmpty()) {
+                val mergedHourlyApps = hourlyAppDeltas.map { delta ->
+                    val existing = hourlyAppDao.getForHour(delta.timestampHour, delta.packageName)
+                    if (existing == null) {
+                        delta.toEntity()
+                    } else {
+                        existing.copy(
+                            appLabel = delta.appLabel,
+                            category = delta.category,
+                            mah = existing.mah + delta.mah,
+                            durationMs = existing.durationMs + delta.durationMs,
+                            isCharging = existing.isCharging || delta.isCharging
+                        )
+                    }
+                }
+                hourlyAppDao.upsertAll(mergedHourlyApps)
+            }
+
             for (pkg in uninstalledPackages) {
                 dailyDao.updateUninstalledFlag(pkg, true)
             }
@@ -143,6 +230,9 @@ class BatteryRepository(
                 )
             }
             hourlyDao.upsert(mergedHour)
+
+            telemetryDao.insert(telemetrySample.toEntity())
+            telemetryDao.pruneOlderThan(telemetrySample.timestampMillis - 7L * 86_400_000L)
 
             if (versionRecords.isNotEmpty()) {
                 versionDao.insertAllIgnore(versionRecords.map { it.toEntity() })
@@ -270,7 +360,9 @@ class BatteryRepository(
             hourlyDeviceStats = hourlyDao.getAll().map { it.toDomain() },
             appVersions = versionDao.getAll().map { it.toDomain() },
             chargingSessions = chargingDao.getAll().map { it.toDomain() },
-            batteryHealthLogs = healthDao.getAll().map { it.toDomain() }
+            batteryHealthLogs = healthDao.getAll().map { it.toDomain() },
+            hourlyAppStats = hourlyAppDao.getAll().map { it.toDomain() },
+            telemetrySamples = telemetryDao.getAll().map { it.toDomain() }
         )
         exportSerializer.toBackupJson(payload)
     }
@@ -282,6 +374,8 @@ class BatteryRepository(
         database.withTransaction {
             dailyDao.deleteAll()
             hourlyDao.deleteAll()
+            hourlyAppDao.deleteAll()
+            telemetryDao.deleteAll()
             versionDao.deleteAll()
             chargingDao.deleteAll()
             healthDao.deleteAll()
@@ -289,6 +383,8 @@ class BatteryRepository(
 
             dailyDao.upsertAll(payload.dailyAppStats.map { it.toEntity() })
             hourlyDao.upsertAll(payload.hourlyDeviceStats.map { it.toEntity() })
+            hourlyAppDao.upsertAll(payload.hourlyAppStats.map { it.toEntity() })
+            telemetryDao.insertAll(payload.telemetrySamples.map { it.toEntity() })
             versionDao.insertAllIgnore(payload.appVersions.map { it.toEntity() })
             chargingDao.insertAll(payload.chargingSessions.map { it.toEntity() })
             healthDao.insertAll(payload.batteryHealthLogs.map { it.toEntity() })
@@ -297,11 +393,12 @@ class BatteryRepository(
         Result.success(payload.dailyAppStats.size)
     }
 
-
     suspend fun resetAllTrackingData() = withContext(Dispatchers.IO) {
         database.withTransaction {
             dailyDao.deleteAll()
             hourlyDao.deleteAll()
+            hourlyAppDao.deleteAll()
+            telemetryDao.deleteAll()
             snapshotDao.deleteAll()
             versionDao.deleteAll()
             chargingDao.deleteAll()
@@ -317,29 +414,29 @@ class BatteryRepository(
         val today = LocalDate.now(zone)
 
         val demoApps = listOf(
-            Triple("com.google.android.youtube", "YouTube", 280.0),
-            Triple("com.whatsapp", "WhatsApp", 115.0),
-            Triple("com.android.chrome", "Chrome", 160.0),
-            Triple("com.google.android.apps.maps", "Maps", 210.0),
-            Triple("com.spotify.music", "Spotify", 95.0),
-            Triple("com.legacy.removed", "Old Benchmark", 65.0)
+            DemoAppSpec("com.google.android.youtube", "YouTube", 280.0, AppUsageColorGroup.STREAMING),
+            DemoAppSpec("com.whatsapp", "WhatsApp", 115.0, AppUsageColorGroup.SOCIAL),
+            DemoAppSpec("com.android.chrome", "Chrome", 160.0, AppUsageColorGroup.PRODUCTIVITY),
+            DemoAppSpec("com.google.android.apps.maps", "Maps", 210.0, AppUsageColorGroup.NAVIGATION),
+            DemoAppSpec("com.spotify.music", "Spotify", 95.0, AppUsageColorGroup.STREAMING),
+            DemoAppSpec("com.legacy.removed", "Old Benchmark", 65.0, AppUsageColorGroup.GAMES)
         )
 
         val dailyEntities = mutableListOf<DailyAppStatEntity>()
         for (offset in 0..13) {
             val date = today.minusDays(offset.toLong()).format(DateTimeFormatter.ISO_LOCAL_DATE)
-            demoApps.forEachIndexed { idx, (pkg, label, baseRate) ->
-                val isTodaySpike = offset == 0 && pkg == "com.whatsapp"
+            demoApps.forEachIndexed { idx, app ->
+                val isTodaySpike = offset == 0 && app.pkg == "com.whatsapp"
                 val fgMin = (20 + (idx * 9) + (offset % 4) * 7).toLong()
                 val fgMs = fgMin * 60_000L
                 val bgMs = (15L + idx * 5L) * 60_000L
-                val fgMah = (fgMs / 3_600_000.0) * baseRate * if (isTodaySpike) 1.8 else 1.0
+                val fgMah = (fgMs / 3_600_000.0) * app.baseRate * if (isTodaySpike) 1.8 else 1.0
                 val bgMah = (bgMs / 3_600_000.0) * 45.0 * if (isTodaySpike) 2.1 else 1.0
                 dailyEntities += DailyAppStatEntity(
                     date = date,
-                    packageName = pkg,
-                    appLabelCache = label,
-                    isUninstalled = pkg == "com.legacy.removed",
+                    packageName = app.pkg,
+                    appLabelCache = app.label,
+                    isUninstalled = app.pkg == "com.legacy.removed",
                     foregroundTimeMs = fgMs,
                     backgroundTimeMs = bgMs,
                     foregroundMah = fgMah,
@@ -354,76 +451,84 @@ class BatteryRepository(
             }
         }
 
-        val hourlyEntities = (1..24).map { hoursAgo ->
+        val hourlyEntities = (1..96).map { hoursAgo ->
             val ts = ((now - hoursAgo * 3_600_000L) / 3_600_000L) * 3_600_000L
             HourlyDeviceStatEntity(
                 timestampHour = ts,
-                screenOnMs = 1_200_000L,
-                screenOffMs = 2_400_000L,
-                screenOnMah = 155.0,
-                screenOffMah = 26.0,
-                avgTempCelsius = 29.5f + (hoursAgo % 5) * 0.8f,
+                screenOnMs = 1_200_000L + (hoursAgo % 3) * 300_000L,
+                screenOffMs = 2_100_000L,
+                screenOnMah = 135.0 + (hoursAgo % 5) * 28.0,
+                screenOffMah = 22.0,
+                avgTempCelsius = 29.5f + (hoursAgo % 6) * 1.1f,
                 networkType = if (hoursAgo % 4 == 0) NetworkType.MOBILE else NetworkType.WIFI,
-                isCharging = hoursAgo in 6..7
+                isCharging = hoursAgo % 24 in 6..7
+            )
+        }
+
+        val hourlyAppEntities = mutableListOf<HourlyAppStatEntity>()
+        for (hoursAgo in 1..24) {
+            val ts = ((now - hoursAgo * 3_600_000L) / 3_600_000L) * 3_600_000L
+            demoApps.take(4).forEachIndexed { idx, app ->
+                if ((hoursAgo + idx) % 2 == 0) {
+                    hourlyAppEntities += HourlyAppStatEntity(
+                        timestampHour = ts,
+                        packageName = app.pkg,
+                        appLabel = app.label,
+                        category = app.group,
+                        mah = 18.0 + (idx * 14.0) + (hoursAgo % 4) * 9.0,
+                        durationMs = (8L + idx * 5L) * 60_000L,
+                        isCharging = hoursAgo in 6..7
+                    )
+                }
+            }
+        }
+
+        val telemetryEntities = (1..36).map { step ->
+            val ts = now - (36 - step) * 5 * 60_000L
+            val isSpike = step == 24 || step == 30
+            val isChargingStep = step in 1..6
+            TelemetrySampleEntity(
+                timestampMillis = ts,
+                currentMa = when {
+                    isChargingStep -> 2400
+                    isSpike -> -1320
+                    else -> -(240 + (step % 5) * 65)
+                },
+                voltageMv = if (isChargingStep) 4220 else 3910,
+                tempCelsius = when {
+                    isChargingStep -> 36.2f
+                    isSpike -> 35.8f
+                    else -> 29.5f + (step % 4) * 0.5f
+                },
+                batteryPercent = (60 + (step % 25)).coerceIn(10, 100),
+                isCharging = isChargingStep,
+                isScreenOn = !isChargingStep && step % 3 != 0,
+                isDeviceIdleMode = false,
+                foregroundPackage = if (isSpike) "com.google.android.youtube" else "com.whatsapp"
             )
         }
 
         val sessions = listOf(
-            ChargingSessionEntity(
-                startTime = now - 7 * 3_600_000L,
-                endTime = now - 5 * 3_600_000L,
-                startLevel = 18,
-                endLevel = 88,
-                chargedMah = 3380.0,
-                estimatedFullCapacityMah = 4830.0,
-                maxTempCelsius = 36.4f,
-                chargerType = ChargerType.AC,
-                isCompleted = true
-            ),
-            ChargingSessionEntity(
-                startTime = now - 31 * 3_600_000L,
-                endTime = now - 29 * 3_600_000L,
-                startLevel = 24,
-                endLevel = 100,
-                chargedMah = 3670.0,
-                estimatedFullCapacityMah = 4835.0,
-                maxTempCelsius = 37.8f,
-                chargerType = ChargerType.WIRELESS,
-                isCompleted = true
-            )
+            ChargingSessionEntity(startTime = now - 7 * 3_600_000L, endTime = now - 5 * 3_600_000L, startLevel = 18, endLevel = 88, chargedMah = 3380.0, estimatedFullCapacityMah = 4830.0, maxTempCelsius = 36.4f, chargerType = ChargerType.AC, isCompleted = true),
+            ChargingSessionEntity(startTime = now - 31 * 3_600_000L, endTime = now - 29 * 3_600_000L, startLevel = 24, endLevel = 100, chargedMah = 3670.0, estimatedFullCapacityMah = 4835.0, maxTempCelsius = 37.8f, chargerType = ChargerType.WIRELESS, isCompleted = true),
+            ChargingSessionEntity(startTime = now - 55 * 3_600_000L, endTime = now - 53 * 3_600_000L, startLevel = 20, endLevel = 92, chargedMah = 3480.0, estimatedFullCapacityMah = 4833.0, maxTempCelsius = 35.9f, chargerType = ChargerType.AC, isCompleted = true)
         )
 
         val versions = listOf(
-            AppVersionHistoryEntity(
-                packageName = "com.whatsapp",
-                versionCode = 241802L,
-                versionName = "2.26.24.8",
-                detectedAt = now - 36 * 3_600_000L,
-                lastUpdateTime = now - 40 * 3_600_000L
-            ),
-            AppVersionHistoryEntity(
-                packageName = "com.google.android.youtube",
-                versionCode = 194501L,
-                versionName = "19.45.36",
-                detectedAt = now - 5 * 86_400_000L,
-                lastUpdateTime = now - 5 * 86_400_000L
-            )
+            AppVersionHistoryEntity(packageName = "com.whatsapp", versionCode = 241802L, versionName = "2.26.24.8", detectedAt = now - 36 * 3_600_000L, lastUpdateTime = now - 40 * 3_600_000L),
+            AppVersionHistoryEntity(packageName = "com.google.android.youtube", versionCode = 194501L, versionName = "19.45.36", detectedAt = now - 5 * 86_400_000L, lastUpdateTime = now - 5 * 86_400_000L)
         )
 
         val healthLogs = listOf(
-            BatteryHealthLogEntity(
-                recordedAt = now - 5 * 3_600_000L,
-                estimatedFullCapacityMah = 4830.0,
-                designCapacityMah = 5000.0,
-                cycleCount = 148.4,
-                maxTempCelsius = 37.8f
-            )
+            BatteryHealthLogEntity(recordedAt = now - 5 * 3_600_000L, estimatedFullCapacityMah = 4830.0, designCapacityMah = 5000.0, cycleCount = 148.4, maxTempCelsius = 37.8f)
         )
 
         database.withTransaction {
             if (force) {
                 dailyDao.deleteAll()
                 hourlyDao.deleteAll()
+                hourlyAppDao.deleteAll()
+                telemetryDao.deleteAll()
                 versionDao.deleteAll()
                 chargingDao.deleteAll()
                 healthDao.deleteAll()
@@ -431,11 +536,20 @@ class BatteryRepository(
             }
             dailyDao.upsertAll(dailyEntities)
             hourlyDao.upsertAll(hourlyEntities)
+            hourlyAppDao.upsertAll(hourlyAppEntities)
+            telemetryDao.insertAll(telemetryEntities)
             chargingDao.insertAll(sessions)
             versionDao.insertAllIgnore(versions)
             healthDao.insertAll(healthLogs)
         }
     }
+
+    private data class DemoAppSpec(
+        val pkg: String,
+        val label: String,
+        val baseRate: Double,
+        val group: AppUsageColorGroup
+    )
 
     companion object {
         fun formatIsoDate(epochMillis: Long): String =
@@ -472,16 +586,31 @@ private fun HourlyDeviceStat.toEntity() = HourlyDeviceStatEntity(
     timestampHour, screenOnMs, screenOffMs, screenOnMah, screenOffMah, avgTempCelsius, networkType, isCharging
 )
 
+private fun HourlyAppStatEntity.toDomain() = HourlyAppStat(
+    timestampHour, packageName, appLabel, category, mah, durationMs, isCharging
+)
+
+private fun HourlyAppStat.toEntity() = HourlyAppStatEntity(
+    timestampHour, packageName, appLabel, category, mah, durationMs, isCharging
+)
+
+private fun TelemetrySampleEntity.toDomain() = TelemetrySample(
+    id, timestampMillis, currentMa, voltageMv, tempCelsius, batteryPercent, isCharging, isScreenOn, isDeviceIdleMode, foregroundPackage
+)
+
+private fun TelemetrySample.toEntity() = TelemetrySampleEntity(
+    id = id, timestampMillis = timestampMillis, currentMa = currentMa, voltageMv = voltageMv,
+    tempCelsius = tempCelsius, batteryPercent = batteryPercent, isCharging = isCharging,
+    isScreenOn = isScreenOn, isDeviceIdleMode = isDeviceIdleMode, foregroundPackage = foregroundPackage
+)
+
 private fun AppVersionHistoryEntity.toDomain() = AppVersionRecord(
     packageName, versionCode, versionName, detectedAt, lastUpdateTime
 )
 
 private fun AppVersionRecord.toEntity() = AppVersionHistoryEntity(
-    packageName = packageName,
-    versionCode = versionCode,
-    versionName = versionName,
-    detectedAt = detectedAt,
-    lastUpdateTime = lastUpdateTime
+    packageName = packageName, versionCode = versionCode, versionName = versionName,
+    detectedAt = detectedAt, lastUpdateTime = lastUpdateTime
 )
 
 private fun ChargingSessionEntity.toDomain() = ChargingSession(
@@ -497,9 +626,6 @@ private fun BatteryHealthLogEntity.toDomain() = BatteryHealthRecord(
 )
 
 private fun BatteryHealthRecord.toEntity() = BatteryHealthLogEntity(
-    recordedAt = recordedAt,
-    estimatedFullCapacityMah = estimatedFullCapacityMah,
-    designCapacityMah = designCapacityMah,
-    cycleCount = cycleCount,
-    maxTempCelsius = maxTempCelsius
+    recordedAt = recordedAt, estimatedFullCapacityMah = estimatedFullCapacityMah,
+    designCapacityMah = designCapacityMah, cycleCount = cycleCount, maxTempCelsius = maxTempCelsius
 )

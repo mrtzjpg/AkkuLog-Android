@@ -235,4 +235,73 @@
     <string name="bento_discharged">مفرغ</string>
     <string name="bento_current_info_note">يتم القياس عند مدخل البطارية مباشرة لذا يختلف قليلاً عن قدرة الشاحن الاسمية.</string>
     <string name="bento_temp_high_legend">مرتفعة (&gt;= 40°C)</string>
+
+    <!-- Added in v7: Calibration, Hourly Categories, Instant & AI Report -->
+    <string name="action_open_details">التفاصيل</string>
+    <string name="bento_screen_on">الشاشة تعمل</string>
+    <string name="bento_screen_off">الشاشة مطفأة</string>
+    <string name="calibration_measuring">جارٍ القياس…</string>
+    <string name="calibration_charges_progress">متبقي %1$d شحنات (%2$d/%3$d، بحد أدنى 20%%)</string>
+    <string name="calibration_charges_short">متبقي %1$d شحنات</string>
+    <string name="calibration_days_progress">اليوم %1$d / %2$d · جارٍ التعلم</string>
+    <string name="calibration_days_short">اليوم %1$d/%2$d</string>
+    <string name="calibration_eta_learning">جارٍ التعلم…</string>
+    <string name="calibration_baseline_progress">خط الأساس %1$d/3ي</string>
+    <string name="capacity_source_label">المصدر: %1$s</string>
+    <string name="settings_manual_capacity_title">السعة الاسمية اليدوية (mAh)</string>
+    <string name="settings_manual_capacity_desc">تجاوز سعة البطارية المكتشفة تلقائيًا</string>
+    <string name="settings_manual_capacity_apply">حفظ</string>
+    <string name="settings_manual_capacity_reset">إعادة للاكتشاف التلقائي</string>
+    <string name="cat_system">النظام</string>
+    <string name="cat_social">التواصل</string>
+    <string name="cat_streaming">البث</string>
+    <string name="cat_games">الألعاب</string>
+    <string name="cat_navigation">الملاحة</string>
+    <string name="cat_productivity">الإنتاجية</string>
+    <string name="cat_other">أخرى</string>
+    <string name="chart_hourly_categories_title">الاستخدام الساعي حسب الفئة</string>
+    <string name="chart_hourly_tap_hint">انقر على ساعة أو تطبيق للتصفية أو التمييز</string>
+    <string name="chart_hour_filter_active">الساعة %1$s</string>
+    <string name="chart_app_highlight_active">التطبيق: %1$s</string>
+    <string name="report_instant_title">تقرير فوري (بدون ذكاء اصطناعي)</string>
+    <string name="report_period_balance">هذه الفترة</string>
+    <string name="report_avg_rate_on">متوسط الاستهلاك (الشاشة تعمل)</string>
+    <string name="report_avg_rate_off">متوسط الاستهلاك (الشاشة مطفأة)</string>
+    <string name="report_best_day">أفضل يوم</string>
+    <string name="report_worst_day">أسوأ يوم</string>
+    <string name="report_heatmap_title">متى تُستهلك البطارية</string>
+    <string name="report_insights_title">رؤى وارتباطات</string>
+    <string name="report_peak_hour_insight">ذروة الاستهلاك نحو %1$s (%2$d%% من الفترة).</string>
+    <string name="report_correlated_causes_title">ارتباطات الحرارة والاستهلاك</string>
+    <string name="report_top_apps">أكثر التطبيقات استهلاكًا</string>
+    <string name="report_ai_section_title">تقرير الذكاء الاصطناعي المحلي</string>
+    <string name="report_ai_button">إنشاء تقرير الذكاء الاصطناعي</string>
+    <string name="report_ai_generating">جارٍ إنشاء التقرير محليًا…</string>
+    <string name="report_ai_coming_soon_title">نموذج ذكاء اصطناعي محلي — قريبًا</string>
+    <string name="report_ai_coming_soon_body">Gemini Nano غير متوفر حاليًا على هذا الجهاز. نموذج محلي بديل قيد الإعداد — ويبقى التقرير الفوري أعلاه متاحًا بالكامل.</string>
+    <string name="cause_app_load">حمل تطبيق (ارتباط زمني)</string>
+    <string name="cause_charging_heat">حرارة الشحن</string>
+    <string name="cause_external_heat">حرارة خارجية محتملة (حمل منخفض)</string>
+
+    <!-- Added in v8: High-resolution Live Current Tracking & Doze-safe Background Mode -->
+    <string name="settings_bg_live_title">التتبع المباشر الدقيق في الخلفية</string>
+    <string name="settings_bg_live_desc">يرصد ارتفاعات التيار والحرارة القصيرة أثناء النشاط؛ ويتوقف تلقائيًا في وضع Doze.</string>
+    <string name="bg_live_mode_off">إيقاف</string>
+    <string name="bg_live_mode_charging">أثناء الشحن فقط</string>
+    <string name="bg_live_mode_active">نشط</string>
+    <string name="window_1m">1د</string>
+    <string name="window_10m">10د</string>
+    <string name="window_1h">1س</string>
+    <string name="window_6h">6س</string>
+    <string name="live_stat_avg">المتوسط</string>
+    <string name="live_stat_min">الأدنى</string>
+    <string name="live_stat_max">الأقصى</string>
+    <string name="live_chart_waiting_samples">جارٍ جمع القراءات المباشرة لهذا الوضع…</string>
+    <string name="live_chart_doze_gap_note">الخطوط المتقطعة تشير إلى فترات التوقف أو وضع Doze (دون هبوط وهمي إلى 0 mA).</string>
+    <string name="live_service_channel_name">مراقب القياس المباشر</string>
+    <string name="live_service_channel_desc">مراقب اختياري للتيار والحرارة في الوقت الفعلي (يتوقف في وضع Doze).</string>
+    <string name="live_service_notif_title">AkkuLog القياس المباشر</string>
+    <string name="live_service_notif_doze">متوقف مؤقتًا في وضع Doze لتوفير البطارية</string>
 </resources>
+
+

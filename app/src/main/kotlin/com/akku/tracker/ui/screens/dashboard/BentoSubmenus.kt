@@ -71,6 +71,17 @@ import com.akku.tracker.domain.model.PowerProfile
 import com.akku.tracker.domain.model.TimeRange
 import com.akku.tracker.domain.model.UsageFilter
 import com.akku.tracker.ui.components.AppIcon
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material3.InputChip
+import com.akku.tracker.domain.model.AppUsageColorGroup
+import com.akku.tracker.ui.components.CategoryHourlyStackedChart
+import com.akku.tracker.ui.theme.categoryColorFor
+import java.time.Instant
+import java.time.ZoneId
 import com.akku.tracker.ui.components.EmptyStateView
 import com.akku.tracker.ui.screens.overview.OverviewAppItem
 import com.akku.tracker.ui.screens.overview.OverviewUiState
@@ -96,7 +107,9 @@ fun AllAppsSubmenu(
     onSelectSort: (AppSortBy) -> Unit,
     onToggleMinorApps: () -> Unit,
     onAppClick: (String) -> Unit,
-    onBrakeClick: (OverviewAppItem) -> Unit
+    onBrakeClick: (OverviewAppItem) -> Unit,
+    onSelectHourBucket: (Long?) -> Unit = {},
+    onToggleHighlightApp: (String?) -> Unit = {}
 ) {
     BackHandler(onBack = onBack)
 
@@ -124,6 +137,8 @@ fun AllAppsSubmenu(
             onToggleMinorApps = onToggleMinorApps,
             onAppClick = onAppClick,
             onBrakeClick = onBrakeClick,
+            onSelectHourBucket = onSelectHourBucket,
+            onToggleHighlightApp = onToggleHighlightApp,
             modifier = Modifier.padding(padding)
         )
     }
@@ -140,7 +155,9 @@ fun AllAppsSubmenuBody(
     onAppClick: (String) -> Unit,
     onBrakeClick: (OverviewAppItem) -> Unit,
     modifier: Modifier = Modifier,
-    showHeaderTitle: Boolean = false
+    showHeaderTitle: Boolean = false,
+    onSelectHourBucket: (Long?) -> Unit = {},
+    onToggleHighlightApp: (String?) -> Unit = {}
 ) {
     var sortExpanded by remember { mutableStateOf(false) }
 
@@ -276,6 +293,106 @@ fun AllAppsSubmenuBody(
                 }
             }
 
+            if (state.hourlyCategoryBars.isNotEmpty()) {
+                item {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .animateContentSize(),
+                        shape = ExpressiveCardShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerLow
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.chart_hourly_categories_title),
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text(
+                                text = stringResource(R.string.chart_hourly_tap_hint),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+
+                            CategoryHourlyStackedChart(
+                                bars = state.hourlyCategoryBars,
+                                selectedHourBucket = state.selectedHourBucket,
+                                highlightedPackage = state.highlightedPackageName,
+                                onSelectHour = { hourTs -> onSelectHourBucket(hourTs) }
+                            )
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                AppUsageColorGroup.entries.forEach { group ->
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                    ) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(PillShape)
+                                                .background(categoryColorFor(group))
+                                        )
+                                        Text(
+                                            text = stringResource(categoryLabelRes(group)),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (state.selectedHourBucket != null || state.highlightedPackageName != null) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .horizontalScroll(rememberScrollState()),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    state.selectedHourBucket?.let { hourTs ->
+                                        val hourNum = Instant.ofEpochMilli(hourTs).atZone(ZoneId.systemDefault()).hour
+                                        InputChip(
+                                            selected = true,
+                                            onClick = { onSelectHourBucket(null) },
+                                            label = {
+                                                Text(
+                                                    stringResource(
+                                                        R.string.chart_hour_filter_active,
+                                                        String.format(Locale.getDefault(), "%02d:00", hourNum)
+                                                    )
+                                                )
+                                            },
+                                            trailingIcon = {
+                                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
+                                        )
+                                    }
+                                    state.highlightedPackageName?.let { pkg ->
+                                        val label = state.apps.firstOrNull { it.packageName == pkg }?.appLabel ?: pkg
+                                        InputChip(
+                                            selected = true,
+                                            onClick = { onToggleHighlightApp(null) },
+                                            label = { Text(stringResource(R.string.chart_app_highlight_active, label)) },
+                                            trailingIcon = {
+                                                Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             // Header + Sort Button (Akkuverbrauch (%) / Bildschirmzeit / mAh/h)
             item {
                 Row(
@@ -341,11 +458,20 @@ fun AllAppsSubmenuBody(
                 ) { index, app ->
                     val shape = submenuItemShape(index, state.apps.size)
                     Column {
+                        val isHighlighted = state.highlightedPackageName == app.packageName
                         SubmenuAppRow(
                             app = app,
                             sortBy = state.sortBy,
                             shape = shape,
-                            onClick = { onAppClick(app.packageName) },
+                            isHighlighted = isHighlighted,
+                            onRowClick = {
+                                if (state.hourlyCategoryBars.isNotEmpty() && !isHighlighted) {
+                                    onToggleHighlightApp(app.packageName)
+                                } else {
+                                    onAppClick(app.packageName)
+                                }
+                            },
+                            onOpenDetails = { onAppClick(app.packageName) },
                             onBrakeClick = { onBrakeClick(app) }
                         )
                         if (index < state.apps.lastIndex) {
@@ -378,18 +504,26 @@ private fun SubmenuAppRow(
     app: OverviewAppItem,
     sortBy: AppSortBy,
     shape: Shape,
-    onClick: () -> Unit,
+    isHighlighted: Boolean,
+    onRowClick: () -> Unit,
+    onOpenDetails: () -> Unit,
     onBrakeClick: () -> Unit
 ) {
     val sortByPercent = sortBy == AppSortBy.BATTERY_PERCENT
     val sortByScreenTime = sortBy == AppSortBy.SCREEN_TIME
+    val catColor = categoryColorFor(app.colorGroup)
 
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .clickable(onClick = onClick),
+            .clickable(onClick = onRowClick),
         shape = shape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
+        color = if (isHighlighted) {
+            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        },
+        border = if (isHighlighted) BorderStroke(1.5.dp, MaterialTheme.colorScheme.primary) else null
     ) {
         Column(
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
@@ -408,13 +542,27 @@ private fun SubmenuAppRow(
                 )
 
                 Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = app.appLabel,
-                        style = MaterialTheme.typography.titleMedium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(8.dp)
+                                .clip(PillShape)
+                                .background(catColor)
+                        )
+                        Text(
+                            text = app.appLabel,
+                            style = MaterialTheme.typography.titleMedium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
                         Text(
                             text = "${app.displayPercent} %",
                             style = MaterialTheme.typography.bodyMedium.tabular(),
@@ -426,6 +574,15 @@ private fun SubmenuAppRow(
                             style = MaterialTheme.typography.bodyMedium.tabular(),
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        if (app.isBaselineCalibrating) {
+                            Text(
+                                text = "· " + stringResource(R.string.calibration_baseline_progress, app.baselineActiveDays.coerceIn(0, 3)),
+                                style = MaterialTheme.typography.labelSmall.tabular(),
+                                color = MaterialTheme.colorScheme.tertiary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
                     }
                 }
 
@@ -437,6 +594,14 @@ private fun SubmenuAppRow(
                             fontWeight = if (sortByScreenTime) FontWeight.Bold else FontWeight.Medium,
                             color = if (sortByScreenTime) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
                         )
+                        IconButton(onClick = onOpenDetails, modifier = Modifier.size(30.dp)) {
+                            Icon(
+                                imageVector = Icons.Rounded.Info,
+                                contentDescription = stringResource(R.string.action_open_details),
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                         IconButton(onClick = onBrakeClick, modifier = Modifier.size(30.dp)) {
                             Icon(
                                 imageVector = Icons.Rounded.Bolt,
@@ -455,10 +620,21 @@ private fun SubmenuAppRow(
                     .fillMaxWidth()
                     .height(4.dp)
                     .clip(PillShape),
+                color = catColor,
                 trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
             )
         }
     }
+}
+
+private fun categoryLabelRes(group: AppUsageColorGroup): Int = when (group) {
+    AppUsageColorGroup.SYSTEM -> R.string.cat_system
+    AppUsageColorGroup.SOCIAL -> R.string.cat_social
+    AppUsageColorGroup.STREAMING -> R.string.cat_streaming
+    AppUsageColorGroup.GAMES -> R.string.cat_games
+    AppUsageColorGroup.NAVIGATION -> R.string.cat_navigation
+    AppUsageColorGroup.PRODUCTIVITY -> R.string.cat_productivity
+    AppUsageColorGroup.OTHER -> R.string.cat_other
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

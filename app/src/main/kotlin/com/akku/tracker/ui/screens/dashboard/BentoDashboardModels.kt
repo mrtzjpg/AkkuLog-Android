@@ -1,7 +1,12 @@
 package com.akku.tracker.ui.screens.dashboard
 
 import androidx.compose.runtime.Immutable
+import com.akku.tracker.domain.model.AppUsageColorGroup
+import com.akku.tracker.domain.model.CalibrationProgress
+import com.akku.tracker.domain.model.CapacitySource
 import com.akku.tracker.domain.model.ChargingSession
+import com.akku.tracker.domain.model.CorrelatedEventFinding
+import com.akku.tracker.domain.model.InstantBatteryReport
 import com.akku.tracker.ui.components.DualBarDayPoint
 import com.akku.tracker.ui.components.LineSeriesPoint
 
@@ -26,12 +31,38 @@ sealed interface BentoSubmenu {
 }
 
 @Immutable
+sealed interface AiReportUiState {
+    data object Idle : AiReportUiState
+    data object Generating : AiReportUiState
+    data class Generated(val text: String, val providerName: String, val languageTag: String) : AiReportUiState
+    data class ComingSoon(val languageTag: String) : AiReportUiState
+}
+
+@Immutable
+data class HourlyCategorySegment(
+    val category: AppUsageColorGroup,
+    val mah: Double,
+    val packages: Set<String>
+)
+
+@Immutable
+data class HourlyCategoryBar(
+    val timestampHour: Long,
+    val label: String,
+    val totalMah: Double,
+    val segments: List<HourlyCategorySegment>,
+    val mahByPackage: Map<String, Double>
+)
+
+@Immutable
 data class BentoHealthAndSessionSummary(
     val estimatedCapacityMah: Double = 5000.0,
     val designCapacityMah: Double = 5000.0,
+    val capacitySource: CapacitySource = CapacitySource.DEFAULT,
+    val calibration: CalibrationProgress = CalibrationProgress(),
     val healthPercent: Int = 100,
     val cycleCount: Double = 0.0,
-    val batteryScore: Int = 85,
+    val batteryScore: Int? = null,
     val sessionPercentDelta: Int = 0,
     val sessionMahDelta: Double = 0.0,
     val sessionDurationMs: Long = 0L,
@@ -48,5 +79,8 @@ data class BentoHealthAndSessionSummary(
     val weeklyDualBars: List<DualBarDayPoint> = emptyList(),
     val totalChargedPercentWeek: Int = 0,
     val totalDischargedPercentWeek: Int = 0,
-    val chargingSessions: List<ChargingSession> = emptyList()
+    val chargingSessions: List<ChargingSession> = emptyList(),
+    val correlatedFindings: List<CorrelatedEventFinding> = emptyList(),
+    val instantReport: InstantBatteryReport = InstantBatteryReport(),
+    val aiReportState: AiReportUiState = AiReportUiState.Idle
 )

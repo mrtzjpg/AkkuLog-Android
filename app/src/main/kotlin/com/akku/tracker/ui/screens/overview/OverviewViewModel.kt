@@ -7,17 +7,26 @@ import androidx.lifecycle.viewModelScope
 import com.akku.tracker.AkkuAppContainer
 import com.akku.tracker.data.db.AggregatedAppUsageRow
 import com.akku.tracker.data.shizuku.ShizukuAvailability
+import com.akku.tracker.domain.engine.LiveTelemetryWindowEngine
 import com.akku.tracker.domain.model.AnomalyFinding
 import com.akku.tracker.domain.model.AppBaseline
 import com.akku.tracker.domain.model.AppSortBy
+import com.akku.tracker.domain.model.AppUsageColorGroup
 import com.akku.tracker.domain.model.DataSource
 import com.akku.tracker.domain.model.EtaMode
 import com.akku.tracker.domain.model.EtaSnapshotCache
+import com.akku.tracker.domain.model.HourlyAppStat
 import com.akku.tracker.domain.model.PowerContextFilter
+import com.akku.tracker.domain.model.TelemetrySample
 import com.akku.tracker.domain.model.TimeRange
 import com.akku.tracker.domain.model.UsageFilter
 import com.akku.tracker.ui.components.ChartBarPoint
+import com.akku.tracker.ui.components.LineSeriesPoint
+import com.akku.tracker.ui.screens.dashboard.HourlyCategoryBar
+import com.akku.tracker.ui.screens.dashboard.HourlyCategorySegment
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,6 +34,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
@@ -58,6 +68,9 @@ data class OverviewAppItem(
     val mahPerHour: Double,
     val anomaly: AnomalyFinding? = null,
     val isNormalRange: Boolean = false,
+    val baselineActiveDays: Int = 0,
+    val isBaselineCalibrating: Boolean = true,
+    val colorGroup: AppUsageColorGroup = AppUsageColorGroup.OTHER,
     val sharePercent: Float = 0f,
     val displayPercent: Int = 0
 )
@@ -85,8 +98,14 @@ data class OverviewUiState(
     val shizukuReady: Boolean = false,
     val hasUsageAccess: Boolean = true,
     val liveTelemetry: LiveSensorTelemetry = LiveSensorTelemetry(),
+    val liveCurrentBuffer: List<LineSeriesPoint> = emptyList(),
+    val liveTempBuffer: List<LineSeriesPoint> = emptyList(),
+    val mergedTelemetrySamples: List<TelemetrySample> = emptyList(),
     val etaCache: EtaSnapshotCache? = null,
     val chartPoints: List<ChartBarPoint> = emptyList(),
+    val hourlyCategoryBars: List<HourlyCategoryBar> = emptyList(),
+    val selectedHourBucket: Long? = null,
+    val highlightedPackageName: String? = null,
     val apps: List<OverviewAppItem> = emptyList(),
     val actionFeedback: String? = null
 )
@@ -100,12 +119,24 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
     private val powerContextFlow = MutableStateFlow(PowerContextFilter.ON_BATTERY)
     private val sortByFlow = MutableStateFlow(AppSortBy.BATTERY_PERCENT)
     private val showMinorAppsFlow = MutableStateFlow(false)
+    private val selectedHourBucketFlow = MutableStateFlow<Long?>(null)
+    private val highlightedPackageFlow = MutableStateFlow<String?>(null)
     private val anomaliesFlow = MutableStateFlow<Map<String, AnomalyFinding>>(emptyMap())
     private val baselinesFlow = MutableStateFlow<Map<String, AppBaseline>>(emptyMap())
     private val feedbackFlow = MutableStateFlow<String?>(null)
     private val isRefreshingFlow = MutableStateFlow(false)
     private val usageAccessFlow = MutableStateFlow(container.standardProvider.hasUsageAccessPermission())
+    private val liveWindowEngine = LiveTelemetryWindowEngine()
     private val liveTelemetryFlow = MutableStateFlow(sampleTelemetry())
+    private val mergedTelemetryFlow = combine(
+        container.batteryRepository.observeTelemetrySamplesSince(hoursBack = 6),
+        container.liveTelemetryBuffer.samplesFlow
+    ) { persisted, ring ->
+        val since = System.currentTimeMillis() - 6 * 3_600_000L
+        liveWindowEngine.mergeSamples(persisted, ring, since)
+    }
+
+    private var liveTickerJob: Job? = null
 
     private val dateBoundsFlow = combine(timeRangeFlow, customDatesFlow) { range, custom ->
         resolveDateBounds(range, custom)
@@ -119,6 +150,13 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         container.batteryRepository.observeDailySeries(start, end)
     }
 
+    private val hourlyAppDataFlow = dateBoundsFlow.flatMapLatest { (start, end) ->
+        val zone = ZoneId.systemDefault()
+        val startMillis = LocalDate.parse(start).atStartOfDay(zone).toInstant().toEpochMilli()
+        val endMillis = LocalDate.parse(end).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        container.batteryRepository.observeHourlyAppStatsBetween(startMillis, endMillis)
+    }
+
     private val hourlyDataFlow = container.batteryRepository.observeHourlyDeviceStats(daysBack = 365)
 
     private val filterBundleFlow = combine(
@@ -127,7 +165,9 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         usageFilterFlow,
         powerContextFlow,
         sortByFlow,
-        showMinorAppsFlow
+        showMinorAppsFlow,
+        selectedHourBucketFlow,
+        highlightedPackageFlow
     ) { vals ->
         @Suppress("UNCHECKED_CAST")
         FilterBundle(
@@ -136,7 +176,9 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
             filter = vals[2] as UsageFilter,
             powerCtx = vals[3] as PowerContextFilter,
             sortBy = vals[4] as AppSortBy,
-            showMinor = vals[5] as Boolean
+            showMinor = vals[5] as Boolean,
+            selectedHourBucket = vals[6] as Long?,
+            highlightedPackage = vals[7] as String?
         )
     }
 
@@ -144,6 +186,7 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         isRefreshingFlow,
         usageAccessFlow,
         liveTelemetryFlow,
+        mergedTelemetryFlow,
         anomaliesFlow,
         baselinesFlow,
         feedbackFlow
@@ -153,18 +196,26 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
             isRefreshing = vals[0] as Boolean,
             hasUsageAccess = vals[1] as Boolean,
             telemetry = vals[2] as LiveSensorTelemetry,
-            anomalies = vals[3] as Map<String, AnomalyFinding>,
-            baselines = vals[4] as Map<String, AppBaseline>,
-            feedback = vals[5] as String?
+            liveSamples = vals[3] as List<TelemetrySample>,
+            anomalies = vals[4] as Map<String, AnomalyFinding>,
+            baselines = vals[5] as Map<String, AppBaseline>,
+            feedback = vals[6] as String?
         )
+    }
+
+    private val repoDataBundleFlow = combine(
+        appsDataFlow,
+        chartDataFlow,
+        hourlyDataFlow,
+        hourlyAppDataFlow
+    ) { rawApps, series, hourlyDevice, hourlyApps ->
+        RepoDataBundle(rawApps, series, hourlyDevice, hourlyApps)
     }
 
     val uiState: StateFlow<OverviewUiState> = combine(
         filterBundleFlow,
         dateBoundsFlow,
-        appsDataFlow,
-        chartDataFlow,
-        hourlyDataFlow,
+        repoDataBundleFlow,
         container.preferencesRepository.preferencesFlow,
         container.preferencesRepository.etaCacheFlow,
         container.shizukuBridge.availabilityFlow,
@@ -173,33 +224,55 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         val fb = values[0] as FilterBundle
         @Suppress("UNCHECKED_CAST")
         val bounds = values[1] as Pair<String, String>
-        @Suppress("UNCHECKED_CAST")
-        val rawApps = values[2] as List<AggregatedAppUsageRow>
-        @Suppress("UNCHECKED_CAST")
-        val series = values[3] as List<com.akku.tracker.data.db.DailyEnergyPointRow>
-        @Suppress("UNCHECKED_CAST")
-        val hourlyList = values[4] as List<com.akku.tracker.domain.model.HourlyDeviceStat>
-        val prefs = values[5] as com.akku.tracker.data.prefs.UserPreferences
-        val etaCache = values[6] as EtaSnapshotCache?
-        val shizukuAvailability = values[7] as ShizukuAvailability
-        val meta = values[8] as MetaBundle
+        val repoData = values[2] as RepoDataBundle
+        val prefs = values[3] as com.akku.tracker.data.prefs.UserPreferences
+        val etaCache = values[4] as EtaSnapshotCache?
+        val shizukuAvailability = values[5] as ShizukuAvailability
+        val meta = values[6] as MetaBundle
 
-        val allItems = buildAppItems(rawApps, fb.filter, fb.powerCtx, fb.sortBy, meta.anomalies, meta.baselines)
+        val zone = ZoneId.systemDefault()
+        val filteredHourlyApps = repoData.hourlyApps.filter { stat ->
+            when (fb.powerCtx) {
+                PowerContextFilter.ON_BATTERY -> !stat.isCharging
+                PowerContextFilter.ON_CHARGER -> stat.isCharging
+                PowerContextFilter.ALL -> true
+            }
+        }
+        val hourlyBars = buildHourlyCategoryBars(filteredHourlyApps, zone)
+        val installedColorMap = container.appsInspector.inspectAll().mapValues { it.value.colorGroup }
+
+        val allItems = if (fb.selectedHourBucket != null) {
+            buildAppItemsForHour(
+                hourStats = filteredHourlyApps.filter { it.timestampHour == fb.selectedHourBucket },
+                sortBy = fb.sortBy,
+                anomalies = meta.anomalies,
+                baselines = meta.baselines
+            )
+        } else {
+            buildAppItems(
+                rows = repoData.rawApps,
+                filter = fb.filter,
+                powerCtx = fb.powerCtx,
+                sortBy = fb.sortBy,
+                anomalies = meta.anomalies,
+                baselines = meta.baselines,
+                colorGroups = installedColorMap
+            )
+        }
+
         val relevantItems = allItems.filter { isRelevantApp(it) }
         val hiddenCount = (allItems.size - relevantItems.size).coerceAtLeast(0)
         val displayedApps = when {
-            fb.showMinor -> allItems
+            fb.showMinor || fb.selectedHourBucket != null -> allItems
             relevantItems.isNotEmpty() -> relevantItems
             else -> allItems.take(10)
         }
 
         val totalMah = allItems.sumOf { it.displayMah }
 
-        // Compute true device screen-on time from hourly_device_stats in the selected date bounds
-        val zone = ZoneId.systemDefault()
         val startMillis = LocalDate.parse(bounds.first).atStartOfDay(zone).toInstant().toEpochMilli()
         val endMillis = LocalDate.parse(bounds.second).plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val filteredHours = hourlyList.filter { h ->
+        val filteredHours = repoData.hourlyDevice.filter { h ->
             h.timestampHour in startMillis until endMillis &&
                 when (fb.powerCtx) {
                     PowerContextFilter.ON_BATTERY -> !h.isCharging
@@ -209,28 +282,34 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         }
         val deviceSotMs = filteredHours.sumOf { it.screenOnMs }
 
-        val screenOffMah = rawApps.sumOf {
+        val screenOffMah = repoData.rawApps.sumOf {
             when (fb.powerCtx) {
                 PowerContextFilter.ON_BATTERY -> it.backgroundMah
                 PowerContextFilter.ON_CHARGER -> it.chargingBgMah
                 PowerContextFilter.ALL -> it.backgroundMah + it.chargingBgMah
             }
         }
-        val capMah = prefs.designCapacityMah.coerceAtLeast(1000.0)
+        val capMah = prefs.effectiveDesignCapacityMah.coerceAtLeast(1000.0)
         val pctOfCap = ((totalMah / capMah) * 100.0).toInt()
 
-        val chartPoints = series.takeLast(14).map { point ->
+        val chartPoints = repoData.series.takeLast(14).map { point ->
             val primary = when (fb.powerCtx) {
                 PowerContextFilter.ON_BATTERY -> point.onBatteryMah
                 PowerContextFilter.ON_CHARGER -> point.onChargerMah
                 PowerContextFilter.ALL -> point.onBatteryMah
             }
             val secondary = if (fb.powerCtx == PowerContextFilter.ALL) point.onChargerMah else 0.0
-            ChartBarPoint(
-                label = point.date.takeLast(5),
-                primaryValue = primary,
-                secondaryValue = secondary
-            )
+            ChartBarPoint(label = point.date.takeLast(5), primaryValue = primary, secondaryValue = secondary)
+        }
+
+        val timeFmt = DateTimeFormatter.ofPattern("HH:mm:ss")
+        val liveCurSeries = meta.liveSamples.takeLast(30).map { s ->
+            val lbl = Instant.ofEpochMilli(s.timestampMillis).atZone(zone).toLocalTime().format(timeFmt)
+            LineSeriesPoint(lbl, abs(s.currentMa).toFloat())
+        }
+        val liveTmpSeries = meta.liveSamples.takeLast(30).map { s ->
+            val lbl = Instant.ofEpochMilli(s.timestampMillis).atZone(zone).toLocalTime().format(timeFmt)
+            LineSeriesPoint(lbl, s.tempCelsius)
         }
 
         OverviewUiState(
@@ -255,8 +334,14 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
             shizukuReady = shizukuAvailability == ShizukuAvailability.READY,
             hasUsageAccess = meta.hasUsageAccess,
             liveTelemetry = meta.telemetry,
+            liveCurrentBuffer = liveCurSeries,
+            liveTempBuffer = liveTmpSeries,
+            mergedTelemetrySamples = meta.liveSamples,
             etaCache = etaCache,
             chartPoints = chartPoints,
+            hourlyCategoryBars = hourlyBars,
+            selectedHourBucket = fb.selectedHourBucket,
+            highlightedPackageName = fb.highlightedPackage,
             apps = displayedApps,
             actionFeedback = meta.feedback
         )
@@ -272,35 +357,80 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         refreshAnomaliesAndSnapshot()
     }
 
+    fun setForegroundLiveActive(active: Boolean) {
+        if (!active) {
+            liveTickerJob?.cancel()
+            liveTickerJob = null
+            viewModelScope.launch {
+                container.liveTelemetryBuffer.flushPending()
+            }
+            return
+        }
+        if (liveTickerJob?.isActive == true) return
+        liveTickerJob = viewModelScope.launch {
+            while (isActive) {
+                val sample = container.hardwareSampler.sampleTelemetry(
+                    foregroundPackage = container.standardProvider.resolveForegroundPackage()
+                )
+                val absMa = abs(sample.currentMa)
+                val vVolts = sample.voltageMv / 1000.0
+                liveTelemetryFlow.value = LiveSensorTelemetry(
+                    batteryPercent = sample.batteryPercent,
+                    isCharging = sample.isCharging,
+                    currentMa = absMa,
+                    powerWatts = (absMa / 1000.0) * vVolts,
+                    voltageVolts = vVolts,
+                    temperatureCelsius = sample.tempCelsius
+                )
+                container.liveTelemetryBuffer.pushSample(
+                    sample = sample,
+                    isForegroundOrCharging = true
+                )
+                delay(LIVE_TICK_MS)
+            }
+        }
+    }
+
+    fun triggerForegroundOpenSnapshot() {
+        viewModelScope.launch {
+            usageAccessFlow.value = container.standardProvider.hasUsageAccessPermission()
+            container.snapshotCoordinator.runForegroundStartSnapshotIfNeeded()
+            refreshAnomaliesOnly()
+        }
+    }
+
+    fun selectHourBucket(hourMillis: Long?) {
+        selectedHourBucketFlow.value = if (selectedHourBucketFlow.value == hourMillis) null else hourMillis
+    }
+
+    fun toggleHighlightApp(packageName: String?) {
+        highlightedPackageFlow.value = if (highlightedPackageFlow.value == packageName) null else packageName
+    }
+
     fun selectTimeRange(range: TimeRange) {
         timeRangeFlow.value = range
+        selectedHourBucketFlow.value = null
     }
 
     fun setCustomDateRange(startMillis: Long, endMillis: Long) {
         val zone = ZoneId.systemDefault()
-        val start = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate()
-            .format(DateTimeFormatter.ISO_LOCAL_DATE)
-        val end = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalDate()
-            .format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val start = Instant.ofEpochMilli(startMillis).atZone(zone).toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE)
+        val end = Instant.ofEpochMilli(endMillis).atZone(zone).toLocalDate().format(DateTimeFormatter.ISO_LOCAL_DATE)
         customDatesFlow.value = if (start <= end) start to end else end to start
         timeRangeFlow.value = TimeRange.CUSTOM
+        selectedHourBucketFlow.value = null
     }
 
-    fun selectUsageFilter(filter: UsageFilter) {
-        usageFilterFlow.value = filter
-    }
+    fun selectUsageFilter(filter: UsageFilter) { usageFilterFlow.value = filter }
 
     fun selectPowerContext(contextFilter: PowerContextFilter) {
         powerContextFlow.value = contextFilter
+        selectedHourBucketFlow.value = null
     }
 
-    fun selectSortBy(sortBy: AppSortBy) {
-        sortByFlow.value = sortBy
-    }
+    fun selectSortBy(sortBy: AppSortBy) { sortByFlow.value = sortBy }
 
-    fun toggleShowMinorApps() {
-        showMinorAppsFlow.value = !showMinorAppsFlow.value
-    }
+    fun toggleShowMinorApps() { showMinorAppsFlow.value = !showMinorAppsFlow.value }
 
     fun selectEtaMode(mode: EtaMode) {
         viewModelScope.launch {
@@ -322,9 +452,7 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
                 onSuccess = { summary ->
                     feedbackFlow.value = "${summary.source.name}: ${summary.capturedApps} apps (${summary.writtenDeltas} deltas)"
                 },
-                onFailure = { err ->
-                    feedbackFlow.value = err.message ?: "Snapshot failed"
-                }
+                onFailure = { err -> feedbackFlow.value = err.message ?: "Snapshot failed" }
             )
             refreshAnomaliesOnly()
             isRefreshingFlow.value = false
@@ -341,28 +469,77 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
     }
 
     fun forceStopApp(packageName: String) {
-        viewModelScope.launch {
-            val res = container.shizukuPowerActionsManager.forceStopApp(packageName)
-            feedbackFlow.value = res.detail
-        }
+        viewModelScope.launch { feedbackFlow.value = container.shizukuPowerActionsManager.forceStopApp(packageName).detail }
     }
 
     fun setStandbyBucket(packageName: String, bucket: String) {
-        viewModelScope.launch {
-            val res = container.shizukuPowerActionsManager.setStandbyBucket(packageName, bucket)
-            feedbackFlow.value = res.detail
-        }
+        viewModelScope.launch { feedbackFlow.value = container.shizukuPowerActionsManager.setStandbyBucket(packageName, bucket).detail }
     }
 
     fun restrictBackground(packageName: String) {
-        viewModelScope.launch {
-            val res = container.shizukuPowerActionsManager.restrictBackground(packageName, restrict = true)
-            feedbackFlow.value = res.detail
+        viewModelScope.launch { feedbackFlow.value = container.shizukuPowerActionsManager.restrictBackground(packageName, restrict = true).detail }
+    }
+
+    fun clearFeedback() { feedbackFlow.value = null }
+
+    private fun buildHourlyCategoryBars(hourlyApps: List<HourlyAppStat>, zone: ZoneId): List<HourlyCategoryBar> {
+        if (hourlyApps.isEmpty()) return emptyList()
+        return hourlyApps.groupBy { it.timestampHour }.entries.sortedBy { it.key }.takeLast(24).map { (hourTs, stats) ->
+            val hourNum = Instant.ofEpochMilli(hourTs).atZone(zone).hour
+            val segments = stats.groupBy { it.category }.entries.sortedBy { it.key.ordinal }.map { (cat, list) ->
+                HourlyCategorySegment(cat, list.sumOf { it.mah }, list.map { it.packageName }.toSet())
+            }.filter { it.mah > 0.05 }
+            HourlyCategoryBar(
+                timestampHour = hourTs,
+                label = "${hourNum}h",
+                totalMah = segments.sumOf { it.mah },
+                segments = segments,
+                mahByPackage = stats.groupBy { it.packageName }.mapValues { e -> e.value.sumOf { it.mah } }
+            )
         }
     }
 
-    fun clearFeedback() {
-        feedbackFlow.value = null
+    private fun buildAppItemsForHour(
+        hourStats: List<HourlyAppStat>,
+        sortBy: AppSortBy,
+        anomalies: Map<String, AnomalyFinding>,
+        baselines: Map<String, AppBaseline>
+    ): List<OverviewAppItem> {
+        val raw = hourStats.map { stat ->
+            val hours = stat.durationMs / 3_600_000.0
+            val rate = if (hours >= 0.02) stat.mah / hours else 0.0
+            val baseline = baselines[stat.packageName]
+            val anomaly = anomalies[stat.packageName]
+            val isCalibrating = baseline == null || baseline.isCategoryFallback
+            OverviewAppItem(
+                packageName = stat.packageName,
+                appLabel = stat.appLabel,
+                isUninstalled = false,
+                displayMah = stat.mah,
+                totalOnBatteryMah = if (stat.isCharging) 0.0 else stat.mah,
+                totalOnChargerMah = if (stat.isCharging) stat.mah else 0.0,
+                foregroundTimeMs = stat.durationMs,
+                backgroundTimeMs = 0L,
+                displayTimeMs = stat.durationMs,
+                backgroundSharePercent = 0,
+                mahPerHour = rate,
+                anomaly = anomaly,
+                isNormalRange = anomaly == null && !isCalibrating,
+                baselineActiveDays = baseline?.activeDayCount ?: 0,
+                isBaselineCalibrating = isCalibrating,
+                colorGroup = stat.category
+            )
+        }
+        val total = raw.sumOf { it.displayMah }.coerceAtLeast(1.0)
+        val sorted = when (sortBy) {
+            AppSortBy.BATTERY_PERCENT -> raw.sortedByDescending { it.displayMah }
+            AppSortBy.SCREEN_TIME -> raw.sortedByDescending { it.displayTimeMs }
+            AppSortBy.MAH_PER_HOUR -> raw.sortedByDescending { it.mahPerHour }
+        }
+        return sorted.map { item ->
+            val share = (item.displayMah / total).toFloat().coerceIn(0f, 1f)
+            item.copy(sharePercent = share, displayPercent = (share * 100f).roundToInt().coerceIn(0, 100))
+        }
     }
 
     private fun sampleTelemetry(): LiveSensorTelemetry {
@@ -370,22 +547,12 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         val currentMa = (abs(sample.currentMicroAmps) / 1000.0).roundToInt()
         val voltageV = sample.voltageMilliVolts / 1000.0
         val watts = (currentMa / 1000.0) * voltageV
-        return LiveSensorTelemetry(
-            batteryPercent = sample.batteryLevelPercent,
-            isCharging = sample.isCharging,
-            currentMa = currentMa,
-            powerWatts = watts,
-            voltageVolts = voltageV,
-            temperatureCelsius = sample.temperatureCelsius
-        )
+        return LiveSensorTelemetry(sample.batteryLevelPercent, sample.isCharging, currentMa, watts, voltageV, sample.temperatureCelsius)
     }
 
-    private fun isRelevantApp(item: OverviewAppItem): Boolean {
-        return item.sharePercent >= 0.01f ||
-            item.displayMah >= 5.0 ||
-            (item.foregroundTimeMs >= 60_000L && item.displayMah >= 1.0) ||
-            item.anomaly != null
-    }
+    private fun isRelevantApp(item: OverviewAppItem): Boolean =
+        item.sharePercent >= 0.01f || item.displayMah >= 5.0 ||
+            (item.foregroundTimeMs >= 60_000L && item.displayMah >= 1.0) || item.anomaly != null
 
     private fun refreshAnomaliesAndSnapshot() {
         viewModelScope.launch {
@@ -421,7 +588,8 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         powerCtx: PowerContextFilter,
         sortBy: AppSortBy,
         anomalies: Map<String, AnomalyFinding>,
-        baselines: Map<String, AppBaseline>
+        baselines: Map<String, AppBaseline>,
+        colorGroups: Map<String, AppUsageColorGroup>
     ): List<OverviewAppItem> {
         val rawItems = rows.mapNotNull { row ->
             val onBatFg = row.foregroundMah
@@ -449,8 +617,6 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
                 UsageFilter.MOBILE -> (fgMah + bgMah) * (row.mobileTimeMs.toDouble() / totalNet)
             }
 
-            // When filter is ALL or FOREGROUND, displayTimeMs is Screen Time (foregroundTimeMs);
-            // when filter is BACKGROUND/WIFI/MOBILE, it reflects that selected context.
             val displayTimeMs = when (filter) {
                 UsageFilter.ALL, UsageFilter.FOREGROUND -> row.foregroundTimeMs
                 UsageFilter.BACKGROUND -> row.backgroundTimeMs
@@ -466,7 +632,7 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
             val rate = if (fgHours >= 0.05) fgMah / fgHours else 0.0
             val anomaly = anomalies[row.packageName]
             val baseline = baselines[row.packageName]
-            val isNormal = anomaly == null && baseline != null && !baseline.isCategoryFallback
+            val isCalibrating = baseline == null || baseline.isCategoryFallback
 
             OverviewAppItem(
                 packageName = row.packageName,
@@ -481,7 +647,10 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
                 backgroundSharePercent = bgShare,
                 mahPerHour = rate,
                 anomaly = anomaly,
-                isNormalRange = isNormal
+                isNormalRange = anomaly == null && !isCalibrating,
+                baselineActiveDays = baseline?.activeDayCount ?: 0,
+                isBaselineCalibrating = isCalibrating,
+                colorGroup = colorGroups[row.packageName] ?: AppUsageColorGroup.OTHER
             )
         }
 
@@ -493,10 +662,7 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         }
         return sorted.map { item ->
             val share = (item.displayMah / totalSum).toFloat().coerceIn(0f, 1f)
-            item.copy(
-                sharePercent = share,
-                displayPercent = (share * 100f).roundToInt().coerceIn(0, 100)
-            )
+            item.copy(sharePercent = share, displayPercent = (share * 100f).roundToInt().coerceIn(0, 100))
         }
     }
 
@@ -506,17 +672,32 @@ class OverviewViewModel(private val container: AkkuAppContainer) : ViewModel() {
         val filter: UsageFilter,
         val powerCtx: PowerContextFilter,
         val sortBy: AppSortBy,
-        val showMinor: Boolean
+        val showMinor: Boolean,
+        val selectedHourBucket: Long?,
+        val highlightedPackage: String?
+    )
+
+    private data class RepoDataBundle(
+        val rawApps: List<AggregatedAppUsageRow>,
+        val series: List<com.akku.tracker.data.db.DailyEnergyPointRow>,
+        val hourlyDevice: List<com.akku.tracker.domain.model.HourlyDeviceStat>,
+        val hourlyApps: List<HourlyAppStat>
     )
 
     private data class MetaBundle(
         val isRefreshing: Boolean,
         val hasUsageAccess: Boolean,
         val telemetry: LiveSensorTelemetry,
+        val liveSamples: List<TelemetrySample>,
         val anomalies: Map<String, AnomalyFinding>,
         val baselines: Map<String, AppBaseline>,
         val feedback: String?
     )
+
+    companion object {
+        private const val LIVE_TICK_MS = 1_500L
+        private const val MAX_LIVE_RING_SAMPLES = 180
+    }
 
     class Factory(private val container: AkkuAppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

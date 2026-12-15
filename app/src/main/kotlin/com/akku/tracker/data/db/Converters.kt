@@ -1,6 +1,7 @@
 package com.akku.tracker.data.db
 
 import androidx.room.TypeConverter
+import com.akku.tracker.domain.model.AppUsageColorGroup
 import com.akku.tracker.domain.model.ChargerType
 import com.akku.tracker.domain.model.DataSource
 import com.akku.tracker.domain.model.NetworkType
@@ -27,4 +28,11 @@ class Converters {
     @TypeConverter
     fun toChargerType(value: String): ChargerType =
         runCatching { ChargerType.valueOf(value) }.getOrDefault(ChargerType.UNKNOWN)
+
+    @TypeConverter
+    fun fromColorGroup(value: AppUsageColorGroup): String = value.name
+
+    @TypeConverter
+    fun toColorGroup(value: String): AppUsageColorGroup =
+        runCatching { AppUsageColorGroup.valueOf(value) }.getOrDefault(AppUsageColorGroup.OTHER)
 }

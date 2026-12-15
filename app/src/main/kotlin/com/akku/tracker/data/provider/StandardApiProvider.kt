@@ -1,6 +1,7 @@
 package com.akku.tracker.data.provider
 
 import android.app.AppOpsManager
+import android.app.usage.UsageEvents
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
@@ -13,11 +14,6 @@ import com.akku.tracker.domain.model.ProviderSnapshot
 import java.util.Calendar
 import kotlin.math.abs
 
-/**
- * Fallback provider using standard Android APIs (UsageStatsManager + BatteryManager).
- * Keeps cumulative daily rawFgMah monotonic even while plugged in so DeltaEngine does not
- * falsely detect a counter reset; DeltaEngine separates on-battery vs. on-charger via isCharging.
- */
 class StandardApiProvider(
     private val context: Context,
     private val hardwareSampler: DeviceHardwareSampler,
@@ -32,6 +28,23 @@ class StandardApiProvider(
             context.packageName
         )
         return mode == AppOpsManager.MODE_ALLOWED
+    }
+
+    fun resolveForegroundPackage(): String? {
+        if (!hasUsageAccessPermission()) return null
+        val usm = context.getSystemService(Context.USAGE_STATS_SERVICE) as? UsageStatsManager
+            ?: return null
+        val now = System.currentTimeMillis()
+        val events = runCatching { usm.queryEvents(now - 5 * 60_000L, now) }.getOrNull() ?: return null
+        val event = UsageEvents.Event()
+        var lastResumedPkg: String? = null
+        while (events.hasNextEvent()) {
+            events.getNextEvent(event)
+            if (event.eventType == UsageEvents.Event.ACTIVITY_RESUMED) {
+                lastResumedPkg = event.packageName
+            }
+        }
+        return lastResumedPkg
     }
 
     fun capture(
@@ -55,11 +68,6 @@ class StandardApiProvider(
             !hasPerm -> "$fallbackReason · USAGE_ACCESS_REQUIRED"
             else -> fallbackReason
         }
-
-        AppLogger.i(
-            TAG,
-            "StandardApi capture: usageAccess=$hasPerm, apps=${usageSamples.size}, isCharging=${deviceSample.isCharging}, fallback=$effectiveFallback"
-        )
 
         return ProviderSnapshot(
             capturedAtMillis = now,
@@ -87,13 +95,8 @@ class StandardApiProvider(
         }.timeInMillis
 
         val stats = usageStatsManager.queryAndAggregateUsageStats(startOfDay, nowMillis)
-        if (stats.isEmpty()) {
-            AppLogger.w(TAG, "UsageStatsManager.queryAndAggregateUsageStats returned 0 entries for today")
-            return emptyList()
-        }
+        if (stats.isEmpty()) return emptyList()
 
-        // Use a stable nominal current when charging so cumulative rawFgMah stays monotonic
-        // and DeltaEngine routes any incremental energy cleanly to chargingFgMah without fake resets.
         val currentMa = if (deviceSample.isCharging) {
             NOMINAL_CHARGING_ACTIVE_MA
         } else {
@@ -104,12 +107,10 @@ class StandardApiProvider(
         for ((pkg, usage) in stats) {
             val fgMs = usage.totalTimeInForeground.coerceAtLeast(0L)
             if (fgMs <= 0L) continue
-
             val meta = installedMeta[pkg]
             val category = meta?.category ?: AppCategory.UNDEFINED
             val categoryFactor = categoryPowerWeight(category)
             val estimatedFgMah = (fgMs / 3_600_000.0) * (currentMa * 0.45 + categoryFactor * 165.0)
-
             val isWifi = deviceSample.networkType == NetworkType.WIFI
             val isMobile = deviceSample.networkType == NetworkType.MOBILE
 

@@ -2,6 +2,24 @@ package com.akku.tracker.ui.screens.dashboard
 
 import android.os.Build
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.rounded.AutoAwesome
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.text.input.KeyboardType
+import com.akku.tracker.domain.model.ThermalDrainCause
+import com.akku.tracker.ui.components.LivePulseDot
+import androidx.compose.material.icons.rounded.Settings
+import androidx.compose.material3.IconButton
+import com.akku.tracker.domain.engine.LiveTelemetryWindowEngine
+import com.akku.tracker.domain.model.BackgroundLiveTrackingMode
+import com.akku.tracker.domain.model.CurrentFlowDirection
+import com.akku.tracker.domain.model.LiveChartWindow
+import com.akku.tracker.ui.components.GapAwareLiveCurrentChart
+import com.akku.tracker.ui.components.WeeklyDrainHeatmap
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -120,7 +138,11 @@ fun BentoPopupHost(
     onExportJson: () -> Unit,
     onRestoreJson: () -> Unit,
     onSeedDemo: () -> Unit,
-    onResetTracking: () -> Unit
+    onResetTracking: () -> Unit,
+    onSetManualCapacity: (Double) -> Unit = {},
+    onResetManualCapacity: () -> Unit = {},
+    onRequestAiReport: () -> Unit = {},
+    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -150,7 +172,11 @@ fun BentoPopupHost(
             onExportJson = onExportJson,
             onRestoreJson = onRestoreJson,
             onSeedDemo = onSeedDemo,
-            onResetTracking = onResetTracking
+            onResetTracking = onResetTracking,
+            onSetManualCapacity = onSetManualCapacity,
+            onResetManualCapacity = onResetManualCapacity,
+            onRequestAiReport = onRequestAiReport,
+            onSetBackgroundLiveMode = onSetBackgroundLiveMode
         )
     }
 }
@@ -178,7 +204,11 @@ fun BentoPopupContent(
     onRestoreJson: () -> Unit,
     onSeedDemo: () -> Unit,
     onResetTracking: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSetManualCapacity: (Double) -> Unit = {},
+    onResetManualCapacity: () -> Unit = {},
+    onRequestAiReport: () -> Unit = {},
+    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -204,12 +234,15 @@ fun BentoPopupContent(
                 )
 
                 BentoPopup.WeeklySummary -> WeeklySummarySheetBody(
-                    healthSummary = healthSummary
+                    healthSummary = healthSummary,
+                    onRequestAiReport = onRequestAiReport
                 )
 
                 BentoPopup.CurrentFlow -> CurrentFlowSheetBody(
                     overviewState = overviewState,
-                    healthSummary = healthSummary
+                    healthSummary = healthSummary,
+                    bgLiveMode = settingsState.prefs.backgroundLiveTrackingMode,
+                    onSetBackgroundLiveMode = onSetBackgroundLiveMode
                 )
 
                 BentoPopup.Temperature -> TemperatureSheetBody(
@@ -246,7 +279,10 @@ fun BentoPopupContent(
                     onOpenUsageAccess = onOpenUsageAccess,
                     onSetSnapshotInterval = onSetSnapshotInterval,
                     onSetAmoledBlack = onSetAmoledBlack,
-                    onSetAppLanguage = onSetAppLanguage
+                    onSetAppLanguage = onSetAppLanguage,
+                    onSetManualCapacity = onSetManualCapacity,
+                    onResetManualCapacity = onResetManualCapacity,
+                    onSetBackgroundLiveMode = onSetBackgroundLiveMode
                 )
             }
 
@@ -358,9 +394,14 @@ private fun BatteryInfoSheetBody(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
+                val learningLabel = stringResource(R.string.calibration_eta_learning)
                 PopupStatColumn(
                     label = stringResource(R.string.bento_total_left),
-                    value = mixEta?.let { formatDurationMinutes(it.remainingMinutes) } ?: "—",
+                    value = when {
+                        mixEta == null -> "—"
+                        mixEta.confidenceLow -> learningLabel
+                        else -> formatDurationMinutes(mixEta.remainingMinutes)
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 PopupStatColumn(
@@ -370,7 +411,11 @@ private fun BatteryInfoSheetBody(
                 )
                 PopupStatColumn(
                     label = stringResource(R.string.bento_screen_off_left),
-                    value = standbyEta?.let { formatDurationMinutes(it.remainingMinutes) } ?: "—",
+                    value = when {
+                        standbyEta == null -> "—"
+                        standbyEta.confidenceLow -> learningLabel
+                        else -> formatDurationMinutes(standbyEta.remainingMinutes)
+                    },
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -520,40 +565,81 @@ private fun CurrentSessionSheetBody(
 @Composable
 private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) {
     var showWhy by remember { mutableStateOf(false) }
+    val cal = healthSummary.calibration
 
     Text(
         text = stringResource(R.string.bento_battery_health),
         style = MaterialTheme.typography.headlineMedium
     )
 
-    Row(
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            text = "${healthSummary.healthPercent}%",
-            style = MaterialTheme.typography.displayLarge.tabular()
-        )
-        Surface(
-            shape = PillShape,
-            color = MaterialTheme.colorScheme.primaryContainer
-        ) {
+    AnimatedContent(targetState = cal.isHealthCalibrated, label = "health_cal_state") { calibrated ->
+        if (calibrated) {
             Row(
-                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Icon(
-                    imageVector = Icons.Rounded.CheckCircle,
-                    contentDescription = null,
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                    modifier = Modifier.size(14.dp)
-                )
                 Text(
-                    text = stringResource(R.string.bento_verified),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    text = "${healthSummary.healthPercent}%",
+                    style = MaterialTheme.typography.displayLarge.tabular()
                 )
+                Surface(
+                    shape = PillShape,
+                    color = MaterialTheme.colorScheme.primaryContainer
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(14.dp)
+                        )
+                        Text(
+                            text = stringResource(R.string.bento_verified),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
+                }
+            }
+        } else {
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = ExpressiveCardShape,
+                color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.calibration_measuring),
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        text = stringResource(
+                            R.string.calibration_charges_progress,
+                            cal.remainingChargesNeeded,
+                            cal.completedQualifyingCharges.coerceAtMost(cal.requiredQualifyingCharges),
+                            cal.requiredQualifyingCharges
+                        ),
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSecondaryContainer
+                    )
+                    LinearProgressIndicator(
+                        progress = {
+                            (cal.completedQualifyingCharges.toFloat() / cal.requiredQualifyingCharges.coerceAtLeast(1)).coerceIn(0.05f, 1f)
+                        },
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                            .clip(PillShape)
+                    )
+                }
             }
         }
     }
@@ -566,10 +652,16 @@ private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) 
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    // Expandable explanation card matching screenshot 1 (image_30a63e)
+    Text(
+        text = stringResource(R.string.capacity_source_label, healthSummary.capacitySource.name),
+        style = MaterialTheme.typography.labelMedium,
+        color = MaterialTheme.colorScheme.primary
+    )
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
+            .animateContentSize()
             .clickable { showWhy = !showWhy },
         shape = ExpressiveCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow
@@ -585,15 +677,8 @@ private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) 
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                     modifier = Modifier.weight(1f)
                 ) {
-                    Icon(
-                        imageVector = Icons.Rounded.Info,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.primary
-                    )
-                    Text(
-                        text = stringResource(R.string.bento_health_why_title),
-                        style = MaterialTheme.typography.titleMedium
-                    )
+                    Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                    Text(text = stringResource(R.string.bento_health_why_title), style = MaterialTheme.typography.titleMedium)
                 }
                 Icon(
                     imageVector = if (showWhy) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
@@ -620,29 +705,33 @@ private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) 
             modifier = Modifier.padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = stringResource(R.string.range_30d),
-                style = MaterialTheme.typography.titleMedium
-            )
+            Text(text = stringResource(R.string.range_30d), style = MaterialTheme.typography.titleMedium)
             HealthScatterTrendChart(healthPoints = healthSummary.healthSeries)
         }
     }
 }
 
 @Composable
-private fun WeeklySummarySheetBody(healthSummary: BentoHealthAndSessionSummary) {
+private fun WeeklySummarySheetBody(
+    healthSummary: BentoHealthAndSessionSummary,
+    onRequestAiReport: () -> Unit
+) {
     val isDark = isSystemInDarkTheme()
     val chargeColor = if (isDark) BatteryChargeGreenDark else BatteryChargeGreen
     val dischargeColor = if (isDark) BatteryDischargeCoralDark else BatteryDischargeCoral
+    val report = healthSummary.instantReport
+    val cal = report.calibration
 
     Text(
-        text = stringResource(R.string.bento_weekly_summary),
+        text = stringResource(R.string.report_instant_title),
         style = MaterialTheme.typography.headlineMedium
     )
 
-    // Score card matching screenshot 5 (image_3a83c6)
+    // 1. Score or Honest Calibration State
     Surface(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
         shape = ExpressiveCardShape,
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
     ) {
@@ -651,10 +740,11 @@ private fun WeeklySummarySheetBody(healthSummary: BentoHealthAndSessionSummary) 
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(16.dp)
         ) {
+            val scoreVal = report.score
             CircularRingGauge(
-                progress = healthSummary.batteryScore / 100f,
-                centerText = "${healthSummary.batteryScore}",
-                subText = "/100",
+                progress = if (scoreVal != null) scoreVal / 100f else (cal.observedUsageDays.toFloat() / cal.requiredUsageDays.coerceAtLeast(1)).coerceIn(0.08f, 1f),
+                centerText = scoreVal?.toString() ?: "—",
+                subText = if (scoreVal != null) "/100" else null,
                 ringSize = 76.dp,
                 strokeWidth = 7.dp
             )
@@ -664,7 +754,11 @@ private fun WeeklySummarySheetBody(healthSummary: BentoHealthAndSessionSummary) 
                     style = MaterialTheme.typography.titleMedium
                 )
                 Text(
-                    text = stringResource(R.string.bento_rating_desc),
+                    text = if (scoreVal != null) {
+                        stringResource(R.string.bento_rating_desc)
+                    } else {
+                        stringResource(R.string.calibration_days_progress, cal.observedUsageDays, cal.requiredUsageDays)
+                    },
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -672,7 +766,215 @@ private fun WeeklySummarySheetBody(healthSummary: BentoHealthAndSessionSummary) 
         }
     }
 
-    // Dual Charged vs Discharged Chart matching screenshot 5 & 7
+    // 2. Period Balance Card (matching weekly overview screenshot)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.report_period_balance),
+                style = MaterialTheme.typography.titleMedium
+            )
+            SheetMetricRow(stringResource(R.string.bento_screen_on), formatDurationMs(report.totalScreenOnMs))
+            SheetMetricRow(stringResource(R.string.bento_screen_off), formatDurationMs(report.totalScreenOffMs))
+            SheetMetricRow(stringResource(R.string.bento_discharged), formatMah(report.totalDischargedMah))
+            SheetMetricRow(stringResource(R.string.bento_charged), formatMah(report.totalChargedMah))
+            SheetMetricRow(
+                stringResource(R.string.health_cycles),
+                String.format(Locale.getDefault(), "%.1f (%d)", report.fullCycles, report.chargingSessionsCount)
+            )
+            SheetMetricRow(
+                stringResource(R.string.report_avg_rate_on),
+                String.format(Locale.getDefault(), "%.1f %%/h", report.avgScreenOnPctPerHour)
+            )
+            SheetMetricRow(
+                stringResource(R.string.report_avg_rate_off),
+                String.format(Locale.getDefault(), "%.1f %%/h", report.avgScreenOffPctPerHour)
+            )
+        }
+    }
+
+    // 3. Best & Worst Day
+    if (report.bestDay != null || report.worstDay != null) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            PopupStatColumn(
+                label = stringResource(R.string.report_best_day),
+                value = report.bestDay?.let {
+                    "${it.dateIso.takeLast(5)} · ${String.format(Locale.getDefault(), "%.1f%%/h", it.screenOnRatePctPerHour)}"
+                } ?: "—",
+                modifier = Modifier.weight(1f)
+            )
+            PopupStatColumn(
+                label = stringResource(R.string.report_worst_day),
+                value = report.worstDay?.let {
+                    "${it.dateIso.takeLast(5)} · ${String.format(Locale.getDefault(), "%.1f%%/h", it.screenOnRatePctPerHour)}"
+                } ?: "—",
+                modifier = Modifier.weight(1f)
+            )
+        }
+    }
+
+    // 4. 7x24 Hourly Discharge Heatmap
+    if (report.hourlyHeatmapMatrix.isNotEmpty()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.report_heatmap_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                WeeklyDrainHeatmap(
+                    matrix = report.hourlyHeatmapMatrix,
+                    dayLabels = report.heatmapDayLabels
+                )
+            }
+        }
+    }
+
+    // 5. Insights & Correlated Causes (Peak Hour + Thermal/Power Attribution)
+    if (report.peakHourOfDay != null || report.findings.isNotEmpty()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.report_insights_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                report.peakHourOfDay?.let { peakH ->
+                    Text(
+                        text = "• " + stringResource(
+                            R.string.report_peak_hour_insight,
+                            String.format(Locale.getDefault(), "%02d:00", peakH),
+                            report.peakHourSharePercent
+                        ),
+                        style = MaterialTheme.typography.bodyMedium
+                    )
+                }
+                report.findings.take(4).forEach { finding ->
+                    val causeLabel = stringResource(
+                        when (finding.cause) {
+                            ThermalDrainCause.APP_LOAD -> R.string.cause_app_load
+                            ThermalDrainCause.CHARGING_HEAT -> R.string.cause_charging_heat
+                            ThermalDrainCause.POSSIBLE_EXTERNAL_HEAT -> R.string.cause_external_heat
+                        }
+                    )
+                    val appsText = if (finding.involvedApps.isNotEmpty()) {
+                        " · " + finding.involvedApps.joinToString(", ")
+                    } else ""
+                    Text(
+                        text = "• ${formatClockTime(finding.timestampMillis)}: $causeLabel " +
+                            "(${String.format(Locale.getDefault(), "%.1f °C", finding.peakTempCelsius)}, ${finding.peakDischargeMa} mA)$appsText",
+                        style = MaterialTheme.typography.bodySmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+
+    // 6. Optional Local AI Report (Gemini Nano if available, else Coming Soon notice)
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .animateContentSize(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.AutoAwesome, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                Text(
+                    text = stringResource(R.string.report_ai_section_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+            }
+
+            AnimatedContent(targetState = healthSummary.aiReportState, label = "ai_report_state") { aiState ->
+                when (aiState) {
+                    AiReportUiState.Idle -> {
+                        Button(
+                            onClick = onRequestAiReport,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Icon(Icons.Rounded.AutoAwesome, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(stringResource(R.string.report_ai_button))
+                        }
+                    }
+
+                    AiReportUiState.Generating -> {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                        ) {
+                            CircularProgressIndicator(modifier = Modifier.size(20.dp), strokeWidth = 2.dp)
+                            Text(
+                                text = stringResource(R.string.report_ai_generating),
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+
+                    is AiReportUiState.Generated -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = "${aiState.providerName} (${aiState.languageTag})",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                            Text(
+                                text = aiState.text,
+                                style = MaterialTheme.typography.bodyMedium
+                            )
+                        }
+                    }
+
+                    is AiReportUiState.ComingSoon -> {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Text(
+                                text = stringResource(R.string.report_ai_coming_soon_title),
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = stringResource(R.string.report_ai_coming_soon_body),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // 7. Dual Charged vs Discharged Chart & Top Apps
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = ExpressiveCardShape,
@@ -687,10 +989,7 @@ private fun WeeklySummarySheetBody(healthSummary: BentoHealthAndSessionSummary) 
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = stringResource(R.string.bento_history_title),
-                    style = MaterialTheme.typography.titleMedium
-                )
+                Text(text = stringResource(R.string.bento_history_title), style = MaterialTheme.typography.titleMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                     LegendDotItem(color = chargeColor, label = stringResource(R.string.bento_charged))
                     LegendDotItem(color = dischargeColor, label = stringResource(R.string.bento_discharged))
@@ -722,12 +1021,61 @@ private fun WeeklySummarySheetBody(healthSummary: BentoHealthAndSessionSummary) 
         }
     }
 
+    if (report.topApps.isNotEmpty()) {
+        Text(text = stringResource(R.string.report_top_apps), style = MaterialTheme.typography.titleLarge)
+        report.topApps.take(5).forEach { app ->
+            val fgHours = (app.foregroundTimeMs / 3_600_000.0).coerceAtLeast(0.01)
+            val rateMahH = app.foregroundMah / fgHours
+            Surface(
+                modifier = Modifier.fillMaxWidth(),
+                shape = ListItemCardShape,
+                color = MaterialTheme.colorScheme.surfaceContainerLow
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        AppIcon(
+                            packageName = app.packageName,
+                            appLabel = app.appLabelCache,
+                            isUninstalled = app.isUninstalled,
+                            size = 32.dp
+                        )
+                        Column {
+                            Text(
+                                text = app.appLabelCache,
+                                style = MaterialTheme.typography.titleSmall,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "${formatDurationMs(app.foregroundTimeMs)} · ${formatMahPerHour(rateMahH)}",
+                                style = MaterialTheme.typography.labelMedium.tabular(),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Text(
+                        text = formatMah(app.onBatteryMah),
+                        style = MaterialTheme.typography.titleSmall.tabular(),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+        }
+    }
+
     if (healthSummary.chargingSessions.isNotEmpty()) {
-        Text(
-            text = stringResource(R.string.health_charging_sessions),
-            style = MaterialTheme.typography.titleLarge
-        )
-        healthSummary.chargingSessions.take(8).forEach { session ->
+        Text(text = stringResource(R.string.health_charging_sessions), style = MaterialTheme.typography.titleLarge)
+        healthSummary.chargingSessions.take(6).forEach { session ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = ListItemCardShape,
@@ -765,22 +1113,121 @@ private fun WeeklySummarySheetBody(healthSummary: BentoHealthAndSessionSummary) 
 @Composable
 private fun CurrentFlowSheetBody(
     overviewState: OverviewUiState,
-    healthSummary: BentoHealthAndSessionSummary
+    healthSummary: BentoHealthAndSessionSummary,
+    bgLiveMode: BackgroundLiveTrackingMode,
+    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit
 ) {
     val telemetry = overviewState.liveTelemetry
-    val sign = if (telemetry.isCharging) "+" else "-"
     val isDark = isSystemInDarkTheme()
-    val accent = if (telemetry.isCharging) {
-        if (isDark) BatteryChargeGreenDark else BatteryChargeGreen
+    val chargeColor = if (isDark) BatteryChargeGreenDark else BatteryChargeGreen
+    val windowEngine = remember { LiveTelemetryWindowEngine() }
+
+    var selectedDirection by remember(telemetry.isCharging) {
+        mutableStateOf(
+            if (telemetry.isCharging) CurrentFlowDirection.CHARGING else CurrentFlowDirection.DISCHARGING
+        )
+    }
+    var selectedWindow by remember { mutableStateOf(LiveChartWindow.MIN_10) }
+    var showBgModeConfig by remember { mutableStateOf(false) }
+
+    val accent = if (selectedDirection == CurrentFlowDirection.CHARGING) {
+        chargeColor
     } else {
         MaterialTheme.colorScheme.primary
     }
 
-    Text(
-        text = stringResource(R.string.bento_current_flow),
-        style = MaterialTheme.typography.headlineMedium
-    )
+    val nowMillis = overviewState.mergedTelemetrySamples.lastOrNull()?.timestampMillis
+        ?: System.currentTimeMillis()
 
+    val windowSeries = remember(
+        overviewState.mergedTelemetrySamples,
+        selectedWindow,
+        selectedDirection,
+        nowMillis
+    ) {
+        windowEngine.buildCurrentFlowWindow(
+            mergedSamples = overviewState.mergedTelemetrySamples,
+            window = selectedWindow,
+            direction = selectedDirection,
+            nowMillis = nowMillis
+        )
+    }
+
+    // Header + Live Pulse + Quick Settings Gear
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(text = stringResource(R.string.bento_current_flow), style = MaterialTheme.typography.headlineMedium)
+            LivePulseDot(color = accent)
+        }
+        IconButton(onClick = { showBgModeConfig = !showBgModeConfig }) {
+            Icon(
+                imageVector = Icons.Rounded.Settings,
+                contentDescription = stringResource(R.string.settings_bg_live_title),
+                tint = if (showBgModeConfig) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+    }
+
+    // Charging / Discharging Toggle (matching Battery Guru screenshot)
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        val dirs = listOf(CurrentFlowDirection.CHARGING, CurrentFlowDirection.DISCHARGING)
+        dirs.forEachIndexed { idx, dir ->
+            SegmentedButton(
+                selected = selectedDirection == dir,
+                onClick = { selectedDirection = dir },
+                shape = SegmentedButtonDefaults.itemShape(idx, dirs.size)
+            ) {
+                Text(
+                    text = stringResource(
+                        if (dir == CurrentFlowDirection.CHARGING) R.string.bento_state_charging else R.string.bento_state_discharging
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    // Inline expandable Background Live Tracking Mode selector (Aus / Nur beim Laden / Aktiv)
+    AnimatedVisibility(visible = showBgModeConfig) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth()
+                .animateContentSize(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+        ) {
+            Column(
+                modifier = Modifier.padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.settings_bg_live_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold
+                )
+                Text(
+                    text = stringResource(R.string.settings_bg_live_desc),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                BackgroundLiveModeSelector(
+                    selectedMode = bgLiveMode,
+                    onSelectMode = onSetBackgroundLiveMode
+                )
+            }
+        }
+    }
+
+    // Live Readout Row
+    val sign = if (telemetry.isCharging) "+" else "-"
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -793,60 +1240,164 @@ private fun CurrentFlowSheetBody(
                 color = accent
             )
             Text(
-                text = String.format(
-                    Locale.getDefault(),
-                    "%.1f W · %.0f mV",
-                    telemetry.powerWatts,
-                    telemetry.voltageVolts * 1000.0
-                ),
+                text = String.format(Locale.getDefault(), "%.1f W · %.0f mV", telemetry.powerWatts, telemetry.voltageVolts * 1000.0),
                 style = MaterialTheme.typography.titleMedium.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
-        Surface(
-            shape = PillShape,
-            color = MaterialTheme.colorScheme.secondaryContainer
-        ) {
+        Surface(shape = PillShape, color = MaterialTheme.colorScheme.secondaryContainer) {
             Text(
                 text = stringResource(
-                    if (telemetry.isCharging) R.string.bento_state_charging else R.string.bento_state_discharging
+                    when (bgLiveMode) {
+                        BackgroundLiveTrackingMode.OFF -> R.string.bg_live_mode_off
+                        BackgroundLiveTrackingMode.CHARGING_ONLY -> R.string.bg_live_mode_charging
+                        BackgroundLiveTrackingMode.ACTIVE -> R.string.bg_live_mode_active
+                    }
                 ),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
+                style = MaterialTheme.typography.labelMedium,
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
             )
         }
     }
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
-        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.65f)
-    ) {
-        Row(
-            modifier = Modifier.padding(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            Icon(Icons.Rounded.Info, contentDescription = null)
-            Text(
-                text = stringResource(R.string.bento_current_info_note),
-                style = MaterialTheme.typography.bodyMedium
-            )
-        }
-    }
-
+    // Gap-Aware High-Resolution Current Chart
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = ExpressiveCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(modifier = Modifier.padding(16.dp)) {
-            LineAreaChart(
-                points = healthSummary.currentSeries,
-                unitSuffix = "mA",
-                lineColor = accent
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            if (windowSeries.points.isEmpty()) {
+                Text(
+                    text = stringResource(R.string.live_chart_waiting_samples),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 24.dp)
+                )
+            } else {
+                GapAwareLiveCurrentChart(
+                    series = windowSeries,
+                    accentColor = accent,
+                    unitSuffix = "mA"
+                )
+            }
+
+            if (windowSeries.stats.hadDozeOrPauseGap) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Info,
+                        contentDescription = null,
+                        modifier = Modifier.size(14.dp),
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = stringResource(R.string.live_chart_doze_gap_note),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        }
+    }
+
+    // Window Selector Pills: 1Min / 10Min / 1Std / 6Std
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        val windows = listOf(
+            LiveChartWindow.MIN_1 to R.string.window_1m,
+            LiveChartWindow.MIN_10 to R.string.window_10m,
+            LiveChartWindow.HOUR_1 to R.string.window_1h,
+            LiveChartWindow.HOUR_6 to R.string.window_6h
+        )
+        windows.forEachIndexed { idx, (win, labelRes) ->
+            SegmentedButton(
+                selected = selectedWindow == win,
+                onClick = { selectedWindow = win },
+                shape = SegmentedButtonDefaults.itemShape(idx, windows.size)
+            ) {
+                Text(
+                    text = stringResource(labelRes),
+                    style = MaterialTheme.typography.labelLarge.tabular(),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+        }
+    }
+
+    // Avg / Min / Max Summary Card (matching Battery Guru screenshot)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.bento_current_flow),
+                style = MaterialTheme.typography.titleMedium
             )
+            val stats = windowSeries.stats
+            val hasStats = stats.sampleCount > 0
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                PopupStatColumn(
+                    label = stringResource(R.string.live_stat_avg),
+                    value = if (hasStats) "${stats.averageValue.toInt()} mA" else "—",
+                    modifier = Modifier.weight(1f)
+                )
+                PopupStatColumn(
+                    label = stringResource(R.string.live_stat_min),
+                    value = if (hasStats) "${stats.minValue.toInt()} mA" else "—",
+                    modifier = Modifier.weight(1f)
+                )
+                PopupStatColumn(
+                    label = stringResource(R.string.live_stat_max),
+                    value = if (hasStats) "${stats.maxValue.toInt()} mA" else "—",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+
+    if (healthSummary.correlatedFindings.isNotEmpty()) {
+        CorrelatedFindingsCard(findings = healthSummary.correlatedFindings)
+    }
+}
+
+@Composable
+private fun BackgroundLiveModeSelector(
+    selectedMode: BackgroundLiveTrackingMode,
+    onSelectMode: (BackgroundLiveTrackingMode) -> Unit
+) {
+    val modes = listOf(
+        BackgroundLiveTrackingMode.OFF to R.string.bg_live_mode_off,
+        BackgroundLiveTrackingMode.CHARGING_ONLY to R.string.bg_live_mode_charging,
+        BackgroundLiveTrackingMode.ACTIVE to R.string.bg_live_mode_active
+    )
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        modes.forEachIndexed { idx, (mode, resId) ->
+            SegmentedButton(
+                selected = selectedMode == mode,
+                onClick = { onSelectMode(mode) },
+                shape = SegmentedButtonDefaults.itemShape(idx, modes.size)
+            ) {
+                Text(
+                    text = stringResource(resId),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
         }
     }
 }
@@ -858,15 +1409,21 @@ private fun TemperatureSheetBody(
 ) {
     val telemetry = overviewState.liveTelemetry
     var rangeIdx by remember { mutableIntStateOf(0) }
-    val sliceCounts = listOf(4, 8, 12, 16)
-    val points = remember(healthSummary.tempSeries, rangeIdx) {
-        healthSummary.tempSeries.takeLast(sliceCounts[rangeIdx])
+    val sliceCounts = listOf(6, 12, 18, 24)
+    val baseSeries = if (overviewState.liveTempBuffer.size >= 4 && rangeIdx == 0) {
+        overviewState.liveTempBuffer
+    } else {
+        healthSummary.tempSeries
     }
+    val points = remember(baseSeries, rangeIdx) { baseSeries.takeLast(sliceCounts[rangeIdx]) }
 
-    Text(
-        text = stringResource(R.string.bento_battery_temp),
-        style = MaterialTheme.typography.headlineMedium
-    )
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Text(text = stringResource(R.string.bento_battery_temp), style = MaterialTheme.typography.headlineMedium)
+        LivePulseDot(color = MaterialTheme.colorScheme.primary)
+    }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -878,12 +1435,7 @@ private fun TemperatureSheetBody(
             style = MaterialTheme.typography.displaySmall.tabular()
         )
         Text(
-            text = String.format(
-                Locale.getDefault(),
-                "↑ %.1f°  ↓ %.1f°",
-                healthSummary.maxTempCelsius,
-                healthSummary.minTempCelsius
-            ),
+            text = String.format(Locale.getDefault(), "↑ %.1f°  ↓ %.1f°", healthSummary.maxTempCelsius, healthSummary.minTempCelsius),
             style = MaterialTheme.typography.titleMedium.tabular(),
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -894,30 +1446,17 @@ private fun TemperatureSheetBody(
         shape = ExpressiveCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(
-            modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
-            LineAreaChart(
-                points = points,
-                unitSuffix = "°C",
-                lineColor = MaterialTheme.colorScheme.primary
-            )
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            LineAreaChart(points = points, unitSuffix = "°C", lineColor = MaterialTheme.colorScheme.primary)
             Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                LegendDotItem(
-                    color = MaterialTheme.colorScheme.primary,
-                    label = stringResource(R.string.badge_normal_range)
-                )
-                LegendDotItem(
-                    color = MaterialTheme.colorScheme.error,
-                    label = stringResource(R.string.bento_temp_high_legend)
-                )
+                LegendDotItem(color = MaterialTheme.colorScheme.primary, label = stringResource(R.string.badge_normal_range))
+                LegendDotItem(color = MaterialTheme.colorScheme.error, label = stringResource(R.string.bento_temp_high_legend))
             }
         }
     }
 
     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-        val labels = listOf("1h", "6h", "12h", "24h")
+        val labels = listOf("Live", "6h", "12h", "24h")
         labels.forEachIndexed { idx, txt ->
             SegmentedButton(
                 selected = rangeIdx == idx,
@@ -925,6 +1464,47 @@ private fun TemperatureSheetBody(
                 shape = SegmentedButtonDefaults.itemShape(idx, labels.size)
             ) {
                 Text(txt, style = MaterialTheme.typography.labelLarge.tabular())
+            }
+        }
+    }
+
+    if (healthSummary.correlatedFindings.isNotEmpty()) {
+        CorrelatedFindingsCard(findings = healthSummary.correlatedFindings)
+    }
+}
+
+@Composable
+private fun CorrelatedFindingsCard(findings: List<com.akku.tracker.domain.model.CorrelatedEventFinding>) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(Icons.Rounded.WarningAmber, contentDescription = null, tint = MaterialTheme.colorScheme.primary, modifier = Modifier.size(18.dp))
+                Text(text = stringResource(R.string.report_correlated_causes_title), style = MaterialTheme.typography.titleMedium)
+            }
+            findings.take(5).forEach { f ->
+                val causeStr = stringResource(
+                    when (f.cause) {
+                        ThermalDrainCause.APP_LOAD -> R.string.cause_app_load
+                        ThermalDrainCause.CHARGING_HEAT -> R.string.cause_charging_heat
+                        ThermalDrainCause.POSSIBLE_EXTERNAL_HEAT -> R.string.cause_external_heat
+                    }
+                )
+                val appsSuffix = if (f.involvedApps.isNotEmpty()) " · " + f.involvedApps.joinToString(", ") else ""
+                Text(
+                    text = "• ${formatClockTime(f.timestampMillis)} — $causeStr (${String.format(Locale.getDefault(), "%.1f °C", f.peakTempCelsius)}, ${f.peakDischargeMa} mA)$appsSuffix",
+                    style = MaterialTheme.typography.bodySmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }
@@ -1204,7 +1784,10 @@ private fun GeneralSettingsSheetBody(
     onOpenUsageAccess: () -> Unit,
     onSetSnapshotInterval: (Int) -> Unit,
     onSetAmoledBlack: (Boolean) -> Unit,
-    onSetAppLanguage: (String) -> Unit
+    onSetAppLanguage: (String) -> Unit,
+    onSetManualCapacity: (Double) -> Unit = {},
+    onResetManualCapacity: () -> Unit = {},
+    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit = {}
 ) {
     Text(
         text = stringResource(R.string.nav_settings),
@@ -1287,6 +1870,60 @@ private fun GeneralSettingsSheetBody(
             ) {
                 Text("${mins}m", style = MaterialTheme.typography.labelLarge.tabular())
             }
+        }
+    }
+
+    Text(
+        text = stringResource(R.string.settings_bg_live_title),
+        style = MaterialTheme.typography.titleMedium
+    )
+    Text(
+        text = stringResource(R.string.settings_bg_live_desc),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    BackgroundLiveModeSelector(
+        selectedMode = settingsState.prefs.backgroundLiveTrackingMode,
+        onSelectMode = onSetBackgroundLiveMode
+    )
+
+    var capacityInput by remember(settingsState.prefs.effectiveDesignCapacityMah) {
+        mutableStateOf(settingsState.prefs.effectiveDesignCapacityMah.toInt().toString())
+    }
+    Text(
+        text = stringResource(R.string.settings_manual_capacity_title),
+        style = MaterialTheme.typography.titleMedium
+    )
+    Text(
+        text = stringResource(R.string.settings_manual_capacity_desc) + " · " +
+            stringResource(R.string.capacity_source_label, settingsState.prefs.capacitySource.name),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        OutlinedTextField(
+            value = capacityInput,
+            onValueChange = { txt -> capacityInput = txt.filter { it.isDigit() }.take(5) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+            suffix = { Text("mAh") },
+            modifier = Modifier.weight(1f)
+        )
+        FilledTonalButton(
+            onClick = {
+                capacityInput.toDoubleOrNull()?.takeIf { it in 1000.0..20000.0 }?.let(onSetManualCapacity)
+            }
+        ) {
+            Text(stringResource(R.string.settings_manual_capacity_apply))
+        }
+    }
+    if (settingsState.prefs.manualCapacityOverrideMah != null) {
+        OutlinedButton(onClick = onResetManualCapacity, modifier = Modifier.fillMaxWidth()) {
+            Text(stringResource(R.string.settings_manual_capacity_reset))
         }
     }
 

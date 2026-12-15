@@ -25,9 +25,11 @@ class PowerEventReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         val prefs = app.container.preferencesRepository.preferencesFlow.first()
-                        SnapshotScheduler.schedulePeriodic(context, prefs.snapshotIntervalMinutes)
+                        SnapshotScheduler.scheduleNext(context, prefs.snapshotIntervalMinutes)
                         SnapshotScheduler.triggerImmediate(context, action)
                         BatteryEtaTileService.requestRefresh(context)
+                        val sample = app.container.hardwareSampler.sample(prefs.effectiveDesignCapacityMah)
+                        LiveTelemetryServiceController.sync(context, prefs.backgroundLiveTrackingMode, sample.isCharging)
                     } finally {
                         pending.finish()
                     }
@@ -41,6 +43,11 @@ class PowerEventReceiver : BroadcastReceiver() {
                 CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
                     try {
                         app.container.snapshotCoordinator.runSnapshot(action)
+                        val prefs = app.container.preferencesRepository.preferencesFlow.first()
+                        val isChargingNow = action == Intent.ACTION_POWER_CONNECTED
+                        if (action != Intent.ACTION_SHUTDOWN) {
+                            LiveTelemetryServiceController.sync(context, prefs.backgroundLiveTrackingMode, isChargingNow)
+                        }
                     } finally {
                         pending.finish()
                     }
@@ -50,10 +57,6 @@ class PowerEventReceiver : BroadcastReceiver() {
     }
 }
 
-/**
- * Dynamically registered watcher for ACTION_BATTERY_CHANGED (cannot be statically registered
- * in Manifest on modern Android) to catch significant level jumps and >= 90% full thresholds.
- */
 class BatteryChangeWatcher(
     private val context: Context,
     private val onSignificantChange: suspend (level: Int, isCharging: Boolean) -> Unit
@@ -61,6 +64,7 @@ class BatteryChangeWatcher(
 
     private var lastReportedLevel = -1
     private var lastChargingState: Boolean? = null
+    private var lastTempTenths: Int = -1
     private var receiver: BroadcastReceiver? = null
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -75,14 +79,17 @@ class BatteryChangeWatcher(
                 val percent = ((level * 100f) / scale).toInt().coerceIn(0, 100)
                 val plugged = intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0)
                 val isCharging = plugged != 0
+                val tempTenths = intent.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, -1)
 
                 val stateChanged = lastChargingState != null && lastChargingState != isCharging
-                val jumped = lastReportedLevel >= 0 && abs(percent - lastReportedLevel) >= 5
+                val jumped = lastReportedLevel >= 0 && abs(percent - lastReportedLevel) >= 3
+                val tempJumped = lastTempTenths > 0 && tempTenths > 0 && abs(tempTenths - lastTempTenths) >= 12
                 val hitFullThreshold = lastReportedLevel in 0..89 && percent >= 90
 
-                if (lastReportedLevel == -1 || stateChanged || jumped || hitFullThreshold || isCharging) {
+                if (lastReportedLevel == -1 || stateChanged || jumped || tempJumped || hitFullThreshold || isCharging) {
                     lastReportedLevel = percent
                     lastChargingState = isCharging
+                    if (tempTenths > 0) lastTempTenths = tempTenths
                     scope.launch { onSignificantChange(percent, isCharging) }
                 }
             }

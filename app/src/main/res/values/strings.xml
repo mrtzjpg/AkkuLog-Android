@@ -245,4 +245,73 @@
     <string name="bento_discharged">Discharged</string>
     <string name="bento_current_info_note">Measured directly at the battery terminals, which can differ slightly from charger wattage due to screen and system load.</string>
     <string name="bento_temp_high_legend">High (&gt;= 40°C)</string>
+
+    <!-- Added in v7: Calibration, Hourly Categories, Instant & AI Report -->
+    <string name="action_open_details">Details</string>
+    <string name="bento_screen_on">Screen on</string>
+    <string name="bento_screen_off">Screen off</string>
+    <string name="calibration_measuring">Measuring…</string>
+    <string name="calibration_charges_progress">%1$d more charges (%2$d/%3$d, min. 20%% delta)</string>
+    <string name="calibration_charges_short">%1$d charges left</string>
+    <string name="calibration_days_progress">Day %1$d / %2$d · Learning</string>
+    <string name="calibration_days_short">Day %1$d/%2$d</string>
+    <string name="calibration_eta_learning">Learning…</string>
+    <string name="calibration_baseline_progress">Baseline %1$d/3d</string>
+    <string name="capacity_source_label">Source: %1$s</string>
+    <string name="settings_manual_capacity_title">Manual nominal capacity (mAh)</string>
+    <string name="settings_manual_capacity_desc">Override auto-detected battery design capacity</string>
+    <string name="settings_manual_capacity_apply">Save</string>
+    <string name="settings_manual_capacity_reset">Reset to auto-detect</string>
+    <string name="cat_system">System</string>
+    <string name="cat_social">Social</string>
+    <string name="cat_streaming">Streaming</string>
+    <string name="cat_games">Games</string>
+    <string name="cat_navigation">Navigation</string>
+    <string name="cat_productivity">Productivity</string>
+    <string name="cat_other">Other</string>
+    <string name="chart_hourly_categories_title">Hourly usage by category</string>
+    <string name="chart_hourly_tap_hint">Tap an hour or app to filter or highlight</string>
+    <string name="chart_hour_filter_active">Hour %1$s</string>
+    <string name="chart_app_highlight_active">App: %1$s</string>
+    <string name="report_instant_title">Instant Report (No AI)</string>
+    <string name="report_period_balance">This period</string>
+    <string name="report_avg_rate_on">Avg. drain (screen on)</string>
+    <string name="report_avg_rate_off">Avg. drain (screen off)</string>
+    <string name="report_best_day">Best day</string>
+    <string name="report_worst_day">Worst day</string>
+    <string name="report_heatmap_title">When your battery drains</string>
+    <string name="report_insights_title">Insights &amp; correlations</string>
+    <string name="report_peak_hour_insight">Peak drain around %1$s (%2$d%% of period total).</string>
+    <string name="report_correlated_causes_title">Thermal &amp; power correlations</string>
+    <string name="report_top_apps">Top apps (period)</string>
+    <string name="report_ai_section_title">On-device AI report</string>
+    <string name="report_ai_button">Generate AI report</string>
+    <string name="report_ai_generating">Generating on-device report…</string>
+    <string name="report_ai_coming_soon_title">Local AI model — Coming soon</string>
+    <string name="report_ai_coming_soon_body">Gemini Nano is currently unavailable on this device. A dedicated local AI model fallback is coming soon — the instant report above remains fully available.</string>
+    <string name="cause_app_load">App load (temporal correlation)</string>
+    <string name="cause_charging_heat">Charging heat</string>
+    <string name="cause_external_heat">Possible external heat (low load)</string>
+
+    <!-- Added in v8: High-resolution Live Current Tracking & Doze-safe Background Mode -->
+    <string name="settings_bg_live_title">Fine live tracking in background</string>
+    <string name="settings_bg_live_desc">Captures short mA &amp; temperature spikes while awake; automatically pauses in Doze mode.</string>
+    <string name="bg_live_mode_off">Off</string>
+    <string name="bg_live_mode_charging">Charging only</string>
+    <string name="bg_live_mode_active">Active</string>
+    <string name="window_1m">1Min</string>
+    <string name="window_10m">10Min</string>
+    <string name="window_1h">1h</string>
+    <string name="window_6h">6h</string>
+    <string name="live_stat_avg">Average</string>
+    <string name="live_stat_min">Minimum</string>
+    <string name="live_stat_max">Maximum</string>
+    <string name="live_chart_waiting_samples">Collecting live readings for this mode…</string>
+    <string name="live_chart_doze_gap_note">Dashed segments indicate Doze or pause intervals (no false 0 mA drop).</string>
+    <string name="live_service_channel_name">Live Telemetry Monitor</string>
+    <string name="live_service_channel_desc">Optional low-priority live current and temperature monitor (pauses in Doze).</string>
+    <string name="live_service_notif_title">AkkuLog Live Telemetry</string>
+    <string name="live_service_notif_doze">Paused in Doze mode to save battery</string>
 </resources>
+
+

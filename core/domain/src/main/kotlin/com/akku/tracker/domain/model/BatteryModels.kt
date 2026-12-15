@@ -13,6 +13,15 @@ enum class ProviderMode {
     STANDARD_API
 }
 
+enum class CapacitySource {
+    MANUAL,
+    SHIZUKU_SYSFS,
+    SHIZUKU_BATTERYSTATS,
+    POWER_PROFILE,
+    SYSFS_DIRECT,
+    DEFAULT
+}
+
 enum class AppCategory {
     GAME,
     AUDIO,
@@ -24,6 +33,16 @@ enum class AppCategory {
     PRODUCTIVITY,
     ACCESSIBILITY,
     UNDEFINED
+}
+
+enum class AppUsageColorGroup {
+    SYSTEM,
+    SOCIAL,
+    STREAMING,
+    GAMES,
+    NAVIGATION,
+    PRODUCTIVITY,
+    OTHER
 }
 
 enum class EtaMode {
@@ -75,6 +94,76 @@ enum class NetworkType {
     UNKNOWN
 }
 
+enum class BackgroundLiveTrackingMode {
+    OFF,
+    CHARGING_ONLY,
+    ACTIVE
+}
+
+enum class LiveChartWindow(val durationMs: Long) {
+    MIN_1(60_000L),
+    MIN_10(10 * 60_000L),
+    HOUR_1(60 * 60_000L),
+    HOUR_6(6 * 60 * 60_000L)
+}
+
+enum class CurrentFlowDirection {
+    CHARGING,
+    DISCHARGING
+}
+
+@Serializable
+data class GapAwarePoint(
+    val timestampMillis: Long,
+    val value: Float,
+    val isGapStart: Boolean = false
+)
+
+@Serializable
+data class LiveWindowStats(
+    val averageValue: Float = 0f,
+    val minValue: Float = 0f,
+    val maxValue: Float = 0f,
+    val sampleCount: Int = 0,
+    val hadDozeOrPauseGap: Boolean = false
+)
+
+enum class ThermalDrainCause {
+    APP_LOAD,
+    CHARGING_HEAT,
+    POSSIBLE_EXTERNAL_HEAT
+}
+
+@Serializable
+data class DetectedBatteryCapacity(
+    val designCapacityMah: Double,
+    val source: CapacitySource,
+    val hardwareFullCapacityMah: Double? = null,
+    val hardwareCycleCount: Double? = null
+)
+
+@Serializable
+data class CalibrationProgress(
+    val completedQualifyingCharges: Int = 0,
+    val requiredQualifyingCharges: Int = 3,
+    val minChargeDeltaPercent: Int = 20,
+    val hasVerifiedHardwareCapacity: Boolean = false,
+    val observedUsageDays: Int = 0,
+    val requiredUsageDays: Int = 3
+) {
+    val isHealthCalibrated: Boolean
+        get() = hasVerifiedHardwareCapacity || completedQualifyingCharges >= requiredQualifyingCharges
+
+    val remainingChargesNeeded: Int
+        get() = (requiredQualifyingCharges - completedQualifyingCharges).coerceAtLeast(0)
+
+    val isWeeklyScoreCalibrated: Boolean
+        get() = observedUsageDays >= requiredUsageDays
+
+    val remainingDaysNeeded: Int
+        get() = (requiredUsageDays - observedUsageDays).coerceAtLeast(0)
+}
+
 @Serializable
 data class AppUsageSample(
     val packageName: String,
@@ -105,7 +194,8 @@ data class DevicePowerSample(
     val temperatureCelsius: Float,
     val isScreenOn: Boolean,
     val networkType: NetworkType,
-    val estimatedDesignCapacityMah: Double
+    val estimatedDesignCapacityMah: Double,
+    val isDeviceIdleMode: Boolean = false
 )
 
 @Serializable
@@ -137,7 +227,7 @@ data class LastAppSnapshot(
 
 @Serializable
 data class DailyAppStat(
-    val date: String, // ISO-8601 yyyy-MM-dd
+    val date: String,
     val packageName: String,
     val appLabelCache: String,
     val isUninstalled: Boolean = false,
@@ -159,7 +249,7 @@ data class DailyAppStat(
 
 @Serializable
 data class HourlyDeviceStat(
-    val timestampHour: Long, // Epoch millis aligned to start of hour
+    val timestampHour: Long,
     val screenOnMs: Long = 0L,
     val screenOffMs: Long = 0L,
     val screenOnMah: Double = 0.0,
@@ -167,6 +257,71 @@ data class HourlyDeviceStat(
     val avgTempCelsius: Float = 0f,
     val networkType: NetworkType = NetworkType.UNKNOWN,
     val isCharging: Boolean = false
+)
+
+@Serializable
+data class HourlyAppStat(
+    val timestampHour: Long,
+    val packageName: String,
+    val appLabel: String,
+    val category: AppUsageColorGroup,
+    val mah: Double,
+    val durationMs: Long,
+    val isCharging: Boolean
+)
+
+@Serializable
+data class TelemetrySample(
+    val id: Long = 0L,
+    val timestampMillis: Long,
+    val currentMa: Int,
+    val voltageMv: Int,
+    val tempCelsius: Float,
+    val batteryPercent: Int,
+    val isCharging: Boolean,
+    val isScreenOn: Boolean,
+    val isDeviceIdleMode: Boolean,
+    val foregroundPackage: String? = null
+)
+
+@Serializable
+data class CorrelatedEventFinding(
+    val timestampMillis: Long,
+    val cause: ThermalDrainCause,
+    val peakTempCelsius: Float,
+    val tempDeltaCelsius: Float,
+    val peakDischargeMa: Int,
+    val involvedApps: List<String>,
+    val isCharging: Boolean
+)
+
+@Serializable
+data class DayDrainSummary(
+    val dateIso: String,
+    val dischargedMah: Double,
+    val screenOnRatePctPerHour: Double
+)
+
+@Serializable
+data class InstantBatteryReport(
+    val score: Int? = null,
+    val calibration: CalibrationProgress = CalibrationProgress(),
+    val totalScreenOnMs: Long = 0L,
+    val totalScreenOffMs: Long = 0L,
+    val totalDischargedMah: Double = 0.0,
+    val totalChargedMah: Double = 0.0,
+    val fullCycles: Double = 0.0,
+    val chargingSessionsCount: Int = 0,
+    val avgScreenOnPctPerHour: Double = 0.0,
+    val avgScreenOffPctPerHour: Double = 0.0,
+    val bestDay: DayDrainSummary? = null,
+    val worstDay: DayDrainSummary? = null,
+    val hourlyHeatmapMatrix: List<List<Float>> = emptyList(),
+    val heatmapDayLabels: List<String> = emptyList(),
+    val peakHourOfDay: Int? = null,
+    val peakHourSharePercent: Int = 0,
+    val findings: List<CorrelatedEventFinding> = emptyList(),
+    val topApps: List<DailyAppStat> = emptyList()
 )
 
 @Serializable
@@ -223,7 +378,7 @@ data class AnomalyFinding(
     val baselineValueMah: Double,
     val correlatedVersionName: String? = null,
     val correlatedUpdateTime: Long? = null,
-    val metricType: String // "FOREGROUND_RATE" or "BACKGROUND_DAILY"
+    val metricType: String
 )
 
 @Serializable
@@ -286,9 +441,11 @@ data class ExportBackupPayload(
     val hourlyDeviceStats: List<HourlyDeviceStat>,
     val appVersions: List<AppVersionRecord>,
     val chargingSessions: List<ChargingSession>,
-    val batteryHealthLogs: List<BatteryHealthRecord>
+    val batteryHealthLogs: List<BatteryHealthRecord>,
+    val hourlyAppStats: List<HourlyAppStat> = emptyList(),
+    val telemetrySamples: List<TelemetrySample> = emptyList()
 ) {
     companion object {
-        const val CURRENT_SCHEMA_VERSION = 1
+        const val CURRENT_SCHEMA_VERSION = 2
     }
 }

@@ -3,6 +3,7 @@ package com.akku.tracker.data.db
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import com.akku.tracker.domain.model.AppUsageColorGroup
 import com.akku.tracker.domain.model.ChargerType
 import com.akku.tracker.domain.model.DataSource
 import com.akku.tracker.domain.model.NetworkType
@@ -10,10 +11,7 @@ import com.akku.tracker.domain.model.NetworkType
 @Entity(
     tableName = "daily_app_stats",
     primaryKeys = ["date", "packageName"],
-    indices = [
-        Index(value = ["date"]),
-        Index(value = ["packageName"])
-    ]
+    indices = [Index(value = ["date"]), Index(value = ["packageName"])]
 )
 data class DailyAppStatEntity(
     val date: String,
@@ -45,6 +43,42 @@ data class HourlyDeviceStatEntity(
     val avgTempCelsius: Float,
     val networkType: NetworkType,
     val isCharging: Boolean
+)
+
+@Entity(
+    tableName = "hourly_app_stats",
+    primaryKeys = ["timestampHour", "packageName"],
+    indices = [
+        Index(value = ["timestampHour"]),
+        Index(value = ["packageName"]),
+        Index(value = ["category"])
+    ]
+)
+data class HourlyAppStatEntity(
+    val timestampHour: Long,
+    val packageName: String,
+    val appLabel: String,
+    val category: AppUsageColorGroup,
+    val mah: Double,
+    val durationMs: Long,
+    val isCharging: Boolean
+)
+
+@Entity(
+    tableName = "telemetry_samples",
+    indices = [Index(value = ["timestampMillis"])]
+)
+data class TelemetrySampleEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val timestampMillis: Long,
+    val currentMa: Int,
+    val voltageMv: Int,
+    val tempCelsius: Float,
+    val batteryPercent: Int,
+    val isCharging: Boolean,
+    val isScreenOn: Boolean,
+    val isDeviceIdleMode: Boolean,
+    val foregroundPackage: String?
 )
 
 @Entity(tableName = "last_snapshot")

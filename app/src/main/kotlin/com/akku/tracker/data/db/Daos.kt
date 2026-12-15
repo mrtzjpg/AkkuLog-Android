@@ -82,6 +82,9 @@ interface DailyAppStatDao {
     fun observeAppHistory(packageName: String): Flow<List<DailyAppStatEntity>>
 
     @Query("SELECT * FROM daily_app_stats WHERE date >= :sinceDate")
+    fun observeSinceDate(sinceDate: String): Flow<List<DailyAppStatEntity>>
+
+    @Query("SELECT * FROM daily_app_stats WHERE date >= :sinceDate")
     suspend fun getSinceDate(sinceDate: String): List<DailyAppStatEntity>
 
     @Query("SELECT * FROM daily_app_stats WHERE date = :date AND packageName = :packageName LIMIT 1")
@@ -112,7 +115,6 @@ interface DailyAppStatDao {
 
 @Dao
 interface HourlyDeviceStatDao {
-
     @Query("SELECT * FROM hourly_device_stats WHERE timestampHour >= :sinceMillis ORDER BY timestampHour ASC")
     fun observeSince(sinceMillis: Long): Flow<List<HourlyDeviceStatEntity>>
 
@@ -136,8 +138,55 @@ interface HourlyDeviceStatDao {
 }
 
 @Dao
-interface LastSnapshotDao {
+interface HourlyAppStatDao {
+    @Query("SELECT * FROM hourly_app_stats WHERE timestampHour BETWEEN :startMillis AND :endMillis ORDER BY timestampHour ASC")
+    fun observeBetween(startMillis: Long, endMillis: Long): Flow<List<HourlyAppStatEntity>>
 
+    @Query("SELECT * FROM hourly_app_stats WHERE timestampHour >= :sinceMillis ORDER BY timestampHour ASC")
+    fun observeSince(sinceMillis: Long): Flow<List<HourlyAppStatEntity>>
+
+    @Query("SELECT * FROM hourly_app_stats WHERE timestampHour = :timestampHour AND packageName = :packageName LIMIT 1")
+    suspend fun getForHour(timestampHour: Long, packageName: String): HourlyAppStatEntity?
+
+    @Query("SELECT * FROM hourly_app_stats ORDER BY timestampHour ASC, packageName ASC")
+    suspend fun getAll(): List<HourlyAppStatEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAll(items: List<HourlyAppStatEntity>)
+
+    @Query("DELETE FROM hourly_app_stats")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface TelemetrySampleDao {
+    @Query("SELECT * FROM telemetry_samples WHERE timestampMillis >= :sinceMillis ORDER BY timestampMillis ASC")
+    fun observeSince(sinceMillis: Long): Flow<List<TelemetrySampleEntity>>
+
+    @Query("SELECT * FROM telemetry_samples ORDER BY timestampMillis DESC LIMIT 1")
+    suspend fun getLatest(): TelemetrySampleEntity?
+
+    @Query("SELECT * FROM telemetry_samples WHERE timestampMillis >= :sinceMillis ORDER BY timestampMillis ASC")
+    suspend fun getSince(sinceMillis: Long): List<TelemetrySampleEntity>
+
+    @Query("SELECT * FROM telemetry_samples ORDER BY timestampMillis ASC")
+    suspend fun getAll(): List<TelemetrySampleEntity>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: TelemetrySampleEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<TelemetrySampleEntity>)
+
+    @Query("DELETE FROM telemetry_samples WHERE timestampMillis < :cutoffMillis")
+    suspend fun pruneOlderThan(cutoffMillis: Long)
+
+    @Query("DELETE FROM telemetry_samples")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface LastSnapshotDao {
     @Query("SELECT * FROM last_snapshot")
     suspend fun getAll(): List<LastSnapshotEntity>
 
@@ -150,7 +199,6 @@ interface LastSnapshotDao {
 
 @Dao
 interface AppVersionHistoryDao {
-
     @Query("SELECT * FROM app_version_history WHERE packageName = :packageName ORDER BY lastUpdateTime DESC")
     fun observeForPackage(packageName: String): Flow<List<AppVersionHistoryEntity>>
 
@@ -169,7 +217,6 @@ interface AppVersionHistoryDao {
 
 @Dao
 interface ChargingSessionDao {
-
     @Query("SELECT * FROM charging_sessions ORDER BY startTime DESC")
     fun observeAll(): Flow<List<ChargingSessionEntity>>
 
@@ -194,7 +241,6 @@ interface ChargingSessionDao {
 
 @Dao
 interface BatteryHealthLogDao {
-
     @Query("SELECT * FROM battery_health_log ORDER BY recordedAt DESC")
     fun observeAll(): Flow<List<BatteryHealthLogEntity>>
 

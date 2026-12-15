@@ -15,8 +15,10 @@ import com.akku.tracker.data.prefs.UserPreferences
 import com.akku.tracker.data.shizuku.ShizukuAvailability
 import com.akku.tracker.data.shizuku.ShizukuDiagnostics
 import com.akku.tracker.domain.model.ActionCapability
+import com.akku.tracker.domain.model.BackgroundLiveTrackingMode
 import com.akku.tracker.domain.model.PowerProfile
 import com.akku.tracker.domain.model.ProviderMode
+import com.akku.tracker.system.LiveTelemetryServiceController
 import com.akku.tracker.system.SnapshotScheduler
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -132,6 +134,24 @@ class SettingsViewModel(
         }
     }
 
+    fun setManualCapacityOverride(mah: Double) {
+        viewModelScope.launch {
+            val clamped = mah.coerceIn(1000.0, 20000.0)
+            container.preferencesRepository.setManualCapacityOverrideMah(clamped)
+            container.snapshotCoordinator.refreshFastDeviceEtaOnly()
+            statusMessageFlow.value = "Design capacity: ${clamped.toInt()} mAh (Manual)"
+        }
+    }
+
+    fun resetManualCapacityOverride() {
+        viewModelScope.launch {
+            container.preferencesRepository.setManualCapacityOverrideMah(null)
+            val detected = container.snapshotCoordinator.detectAndPersistCapacity()
+            container.snapshotCoordinator.refreshFastDeviceEtaOnly()
+            statusMessageFlow.value = "Auto capacity: ${detected.toInt()} mAh"
+        }
+    }
+
     fun runManualSnapshotNow() {
         if (isRunningSnapshotFlow.value) return
         viewModelScope.launch {
@@ -205,7 +225,15 @@ class SettingsViewModel(
     fun setSnapshotInterval(minutes: Int) {
         viewModelScope.launch {
             container.preferencesRepository.setSnapshotIntervalMinutes(minutes)
-            SnapshotScheduler.schedulePeriodic(appContext, minutes)
+            SnapshotScheduler.scheduleNext(appContext, minutes)
+        }
+    }
+
+    fun setBackgroundLiveTrackingMode(mode: BackgroundLiveTrackingMode) {
+        viewModelScope.launch {
+            container.preferencesRepository.setBackgroundLiveTrackingMode(mode)
+            val isCharging = container.hardwareSampler.sample().isCharging
+            LiveTelemetryServiceController.sync(appContext, mode, isCharging)
         }
     }
 

@@ -74,9 +74,18 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.snap
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import com.akku.tracker.ui.components.LivePulseDot
+import com.akku.tracker.ui.theme.LocalReducedMotion
+import com.akku.tracker.ui.theme.expressiveSpringSpec
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.akku.tracker.AkkuAppContainer
 import com.akku.tracker.R
+import com.akku.tracker.domain.model.BackgroundLiveTrackingMode
 import com.akku.tracker.domain.model.DataSource
 import com.akku.tracker.domain.model.EtaEstimate
 import com.akku.tracker.domain.model.EtaMode
@@ -141,6 +150,14 @@ fun OverviewScreen(
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val copiedMsg = stringResource(R.string.diag_log_copied)
+
+    LifecycleResumeEffect(viewModel) {
+        viewModel.setForegroundLiveActive(true)
+        viewModel.triggerForegroundOpenSnapshot()
+        onPauseOrDispose {
+            viewModel.setForegroundLiveActive(false)
+        }
+    }
 
     var activeSubmenu by remember { mutableStateOf<BentoSubmenu>(BentoSubmenu.None) }
     var activePopup by remember {
@@ -316,7 +333,13 @@ fun OverviewScreen(
                 onRunShizukuDiagnostics = settingsViewModel::runShizukuDiagnostics,
                 onCopyLog = onCopyLogAction,
                 onExportLog = { logExporter.launch("akkulog_diagnostics.txt") },
-                onClearLog = settingsViewModel::clearDiagnosticLog
+                onClearLog = settingsViewModel::clearDiagnosticLog,
+                onSelectHourBucket = viewModel::selectHourBucket,
+                onToggleHighlightApp = viewModel::toggleHighlightApp,
+                onSetManualCapacity = settingsViewModel::setManualCapacityOverride,
+                onResetManualCapacity = settingsViewModel::resetManualCapacityOverride,
+                onRequestAiReport = healthViewModel::requestAiReport,
+                onSetBackgroundLiveMode = settingsViewModel::setBackgroundLiveTrackingMode
             )
         } else {
             // PHONE / COMPACT: Single-pane Bento + ModalBottomSheet Popups + Full-Screen Submenus
@@ -354,7 +377,11 @@ fun OverviewScreen(
                     onExportJson = { jsonExporter.launch("akkulog_backup.json") },
                     onRestoreJson = { jsonImporter.launch(arrayOf("application/json")) },
                     onSeedDemo = settingsViewModel::seedDemoHistory,
-                    onResetTracking = settingsViewModel::resetAllTrackingData
+                    onResetTracking = settingsViewModel::resetAllTrackingData,
+                    onSetManualCapacity = settingsViewModel::setManualCapacityOverride,
+                    onResetManualCapacity = settingsViewModel::resetManualCapacityOverride,
+                    onRequestAiReport = healthViewModel::requestAiReport,
+                    onSetBackgroundLiveMode = settingsViewModel::setBackgroundLiveTrackingMode
                 )
             }
 
@@ -372,7 +399,9 @@ fun OverviewScreen(
                         onSelectSort = viewModel::selectSortBy,
                         onToggleMinorApps = viewModel::toggleShowMinorApps,
                         onAppClick = { pkg -> activePopup = BentoPopup.AppDetail(pkg) },
-                        onBrakeClick = { brakeTarget = it }
+                        onBrakeClick = { brakeTarget = it },
+                        onSelectHourBucket = viewModel::selectHourBucket,
+                        onToggleHighlightApp = viewModel::toggleHighlightApp
                     )
                 }
 
@@ -461,7 +490,13 @@ internal fun TabletTwoPaneDashboard(
     onRunShizukuDiagnostics: () -> Unit,
     onCopyLog: () -> Unit,
     onExportLog: () -> Unit,
-    onClearLog: () -> Unit
+    onClearLog: () -> Unit,
+    onSelectHourBucket: (Long?) -> Unit = {},
+    onToggleHighlightApp: (String?) -> Unit = {},
+    onSetManualCapacity: (Double) -> Unit = {},
+    onResetManualCapacity: () -> Unit = {},
+    onRequestAiReport: () -> Unit = {},
+    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit = {}
 ) {
     Scaffold(
         modifier = Modifier.fillMaxSize(),
@@ -539,7 +574,9 @@ internal fun TabletTwoPaneDashboard(
                                 onToggleMinorApps = onToggleMinorApps,
                                 onAppClick = onAppClickFromAllApps,
                                 onBrakeClick = onBrakeClick,
-                                showHeaderTitle = true
+                                showHeaderTitle = true,
+                                onSelectHourBucket = onSelectHourBucket,
+                                onToggleHighlightApp = onToggleHighlightApp
                             )
                         }
 
@@ -588,7 +625,11 @@ internal fun TabletTwoPaneDashboard(
                                     onExportJson = onExportJson,
                                     onRestoreJson = onRestoreJson,
                                     onSeedDemo = onSeedDemo,
-                                    onResetTracking = onResetTracking
+                                    onResetTracking = onResetTracking,
+                                    onSetManualCapacity = onSetManualCapacity,
+                                    onResetManualCapacity = onResetManualCapacity,
+                                    onRequestAiReport = onRequestAiReport,
+                                    onSetBackgroundLiveMode = onSetBackgroundLiveMode
                                 )
                             }
                         }
@@ -808,9 +849,15 @@ private fun BentoCardsLazyColumn(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
+                        val reduced = LocalReducedMotion.current
+                        val animPercent by animateIntAsState(
+                            targetValue = telemetry.batteryPercent,
+                            animationSpec = if (reduced) snap() else expressiveSpringSpec(),
+                            label = "hero_battery_pct"
+                        )
                         CircularRingGauge(
-                            progress = telemetry.batteryPercent / 100f,
-                            centerText = "${telemetry.batteryPercent}%",
+                            progress = animPercent / 100f,
+                            centerText = "${animPercent}%",
                             ringSize = 86.dp,
                             strokeWidth = 8.dp,
                             accentColor = if (telemetry.isCharging) chargeColor else MaterialTheme.colorScheme.primary
@@ -846,13 +893,14 @@ private fun BentoCardsLazyColumn(
                         BentoCardHeader(title = stringResource(R.string.bento_remaining))
 
                         val etaCache = overviewState.etaCache
+                        val currentDisEta = etaCache?.currentDischargingEta()
                         val mainRuntime = if (etaCache?.isCharging == true) {
                             val mins = etaCache.chargingEta?.minutesTo80 ?: etaCache.chargingEta?.minutesTo100
                             mins?.let { formatDurationMinutes(it) } ?: stringResource(R.string.notif_charged_full)
+                        } else if (currentDisEta != null && currentDisEta.confidenceLow && currentDisEta.mode != EtaMode.LIVE_TREND) {
+                            stringResource(R.string.calibration_eta_learning)
                         } else {
-                            etaCache?.currentDischargingEta()?.let {
-                                formatDurationMinutes(it.remainingMinutes)
-                            } ?: "—"
+                            currentDisEta?.let { formatDurationMinutes(it.remainingMinutes) } ?: "—"
                         }
                         val clockSub = if (etaCache?.isCharging == true) {
                             val target = etaCache.chargingEta?.target80AtMillis ?: etaCache.chargingEta?.target100AtMillis
@@ -948,42 +996,61 @@ private fun BentoCardsLazyColumn(
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         BentoCardHeader(title = stringResource(R.string.bento_battery_health))
+                        val cal = healthSummary.calibration
 
-                        Text(
-                            text = "${healthSummary.healthPercent}%",
-                            style = MaterialTheme.typography.headlineMedium.tabular(),
-                            fontWeight = FontWeight.Bold
-                        )
+                        AnimatedContent(targetState = cal.isHealthCalibrated, label = "card_health_cal") { calibrated ->
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = if (calibrated) "${healthSummary.healthPercent}%" else stringResource(R.string.calibration_measuring),
+                                    style = MaterialTheme.typography.headlineSmall.tabular(),
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
 
-                        Surface(
-                            shape = PillShape,
-                            color = darkPillBg
-                        ) {
-                            Text(
-                                text = "${healthSummary.estimatedCapacityMah.toInt()} / ${healthSummary.designCapacityMah.toInt()} mAh",
-                                style = MaterialTheme.typography.labelMedium.tabular(),
-                                color = darkPillFg,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
-                        }
+                                Surface(shape = PillShape, color = darkPillBg) {
+                                    Text(
+                                        text = if (calibrated) {
+                                            "${healthSummary.estimatedCapacityMah.toInt()} / ${healthSummary.designCapacityMah.toInt()} mAh"
+                                        } else {
+                                            "${cal.completedQualifyingCharges}/${cal.requiredQualifyingCharges} · ${healthSummary.designCapacityMah.toInt()} mAh"
+                                        },
+                                        style = MaterialTheme.typography.labelMedium.tabular(),
+                                        color = darkPillFg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                                    )
+                                }
 
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CheckCircle,
-                                contentDescription = null,
-                                modifier = Modifier.size(14.dp),
-                                tint = MaterialTheme.colorScheme.primary
-                            )
-                            Text(
-                                text = stringResource(R.string.bento_verified),
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    if (calibrated) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.CheckCircle,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(14.dp),
+                                            tint = MaterialTheme.colorScheme.primary
+                                        )
+                                    }
+                                    Text(
+                                        text = if (calibrated) {
+                                            stringResource(R.string.bento_verified)
+                                        } else {
+                                            stringResource(
+                                                R.string.calibration_charges_short,
+                                                cal.remainingChargesNeeded
+                                            )
+                                        },
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -1002,13 +1069,15 @@ private fun BentoCardsLazyColumn(
                     ) {
                         BentoCardHeader(title = stringResource(R.string.bento_weekly_score))
 
+                        val scoreVal = healthSummary.batteryScore
+                        val calScore = healthSummary.calibration
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(10.dp)
                         ) {
                             CircularRingGauge(
-                                progress = healthSummary.batteryScore / 100f,
-                                centerText = "${healthSummary.batteryScore}",
+                                progress = if (scoreVal != null) scoreVal / 100f else (calScore.observedUsageDays.toFloat() / calScore.requiredUsageDays.coerceAtLeast(1)).coerceIn(0.08f, 1f),
+                                centerText = scoreVal?.toString() ?: "—",
                                 ringSize = 54.dp,
                                 strokeWidth = 6.dp
                             )
@@ -1018,19 +1087,31 @@ private fun BentoCardsLazyColumn(
                                     color = MaterialTheme.colorScheme.secondaryContainer
                                 ) {
                                     Text(
-                                        text = stringResource(R.string.bento_rating_good),
+                                        text = stringResource(
+                                            if (scoreVal != null) R.string.bento_rating_good else R.string.calibration_measuring
+                                        ),
                                         style = MaterialTheme.typography.labelMedium,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
                                     )
                                 }
                                 Spacer(Modifier.height(4.dp))
                                 Text(
-                                    text = String.format(
-                                        Locale.getDefault(),
-                                        "%.1f %s",
-                                        healthSummary.cycleCount,
-                                        stringResource(R.string.health_cycles)
-                                    ),
+                                    text = if (scoreVal != null) {
+                                        String.format(
+                                            Locale.getDefault(),
+                                            "%.1f %s",
+                                            healthSummary.cycleCount,
+                                            stringResource(R.string.health_cycles)
+                                        )
+                                    } else {
+                                        stringResource(
+                                            R.string.calibration_days_short,
+                                            calScore.observedUsageDays,
+                                            calScore.requiredUsageDays
+                                        )
+                                    },
                                     style = MaterialTheme.typography.labelMedium.tabular(),
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -1068,11 +1149,23 @@ private fun BentoCardsLazyColumn(
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.Bottom
                         ) {
-                            Text(
-                                text = "${telemetry.currentMa} mA",
-                                style = MaterialTheme.typography.titleLarge.tabular(),
-                                fontWeight = FontWeight.Bold
+                            val reducedCur = LocalReducedMotion.current
+                            val animMa by animateIntAsState(
+                                targetValue = telemetry.currentMa,
+                                animationSpec = if (reducedCur) snap() else expressiveSpringSpec(),
+                                label = "live_ma"
                             )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                LivePulseDot(color = if (telemetry.isCharging) chargeColor else MaterialTheme.colorScheme.primary)
+                                Text(
+                                    text = "$animMa mA",
+                                    style = MaterialTheme.typography.titleLarge.tabular(),
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
                                     text = String.format(Locale.getDefault(), "%.1f W", telemetry.powerWatts),
@@ -1087,8 +1180,13 @@ private fun BentoCardsLazyColumn(
                             }
                         }
 
+                        val curSpark = if (overviewState.liveCurrentBuffer.size >= 4) {
+                            overviewState.liveCurrentBuffer.map { it.value }
+                        } else {
+                            healthSummary.currentSeries.map { it.value }
+                        }
                         WavySparkline(
-                            values = healthSummary.currentSeries.map { it.value },
+                            values = curSpark,
                             color = if (telemetry.isCharging) chargeColor else MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxWidth()
                         )
@@ -1133,8 +1231,13 @@ private fun BentoCardsLazyColumn(
                             }
                         }
 
+                        val tmpSpark = if (overviewState.liveTempBuffer.size >= 4) {
+                            overviewState.liveTempBuffer.map { it.value }
+                        } else {
+                            healthSummary.tempSeries.map { it.value }
+                        }
                         WavySparkline(
-                            values = healthSummary.tempSeries.map { it.value },
+                            values = tmpSpark,
                             color = MaterialTheme.colorScheme.primary,
                             modifier = Modifier.fillMaxWidth()
                         )

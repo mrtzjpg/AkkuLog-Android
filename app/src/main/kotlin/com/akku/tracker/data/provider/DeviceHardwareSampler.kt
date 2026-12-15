@@ -10,6 +10,8 @@ import android.os.PowerManager
 import com.akku.tracker.domain.model.ChargerType
 import com.akku.tracker.domain.model.DevicePowerSample
 import com.akku.tracker.domain.model.NetworkType
+import com.akku.tracker.domain.model.TelemetrySample
+import kotlin.math.abs
 
 class DeviceHardwareSampler(private val context: Context) {
 
@@ -58,7 +60,26 @@ class DeviceHardwareSampler(private val context: Context) {
             temperatureCelsius = tempTenths / 10f,
             isScreenOn = powerManager.isInteractive,
             networkType = resolveNetworkType(),
-            estimatedDesignCapacityMah = designCapacityMah
+            estimatedDesignCapacityMah = designCapacityMah,
+            isDeviceIdleMode = powerManager.isDeviceIdleMode
+        )
+    }
+
+    fun sampleTelemetry(
+        designCapacityMah: Double = 5000.0,
+        foregroundPackage: String? = null
+    ): TelemetrySample {
+        val power = sample(designCapacityMah)
+        return TelemetrySample(
+            timestampMillis = power.timestampMillis,
+            currentMa = normalizeSignedCurrentMa(power.currentMicroAmps, power.isCharging),
+            voltageMv = power.voltageMilliVolts,
+            tempCelsius = power.temperatureCelsius,
+            batteryPercent = power.batteryLevelPercent,
+            isCharging = power.isCharging,
+            isScreenOn = power.isScreenOn,
+            isDeviceIdleMode = power.isDeviceIdleMode,
+            foregroundPackage = foregroundPackage
         )
     }
 
@@ -71,6 +92,13 @@ class DeviceHardwareSampler(private val context: Context) {
             caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkType.WIFI
             caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkType.MOBILE
             else -> NetworkType.UNKNOWN
+        }
+    }
+
+    companion object {
+        fun normalizeSignedCurrentMa(rawMicroAmps: Int, isCharging: Boolean): Int {
+            val magnitudeMa = (abs(rawMicroAmps) / 1000.0).toInt()
+            return if (isCharging) magnitudeMa else -magnitudeMa
         }
     }
 }

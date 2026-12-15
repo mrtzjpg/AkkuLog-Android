@@ -17,18 +17,12 @@ class HybridBatteryProvider(
 
     override suspend fun captureSnapshot(preferredMode: ProviderMode): Result<ProviderSnapshot> {
         val prefs = preferencesRepository.preferencesFlow.first()
-        val designMah = prefs.designCapacityMah
+        val designMah = prefs.effectiveDesignCapacityMah
         AppLogger.d(TAG, "captureSnapshot(mode=$preferredMode, designMah=$designMah)")
 
         return when (preferredMode) {
-            ProviderMode.STANDARD_API -> {
-                Result.success(standardProvider.capture(designMah, fallbackReason = null))
-            }
-
-            ProviderMode.SHIZUKU -> {
-                shizukuProvider.capture(designMah)
-            }
-
+            ProviderMode.STANDARD_API -> Result.success(standardProvider.capture(designMah, fallbackReason = null))
+            ProviderMode.SHIZUKU -> shizukuProvider.capture(designMah)
             ProviderMode.AUTO -> {
                 val availability = shizukuBridge.awaitAvailability()
                 if (availability == ShizukuAvailability.READY) {
@@ -37,17 +31,10 @@ class HybridBatteryProvider(
                         shizukuResult
                     } else {
                         val reason = shizukuResult.exceptionOrNull()?.message ?: "Shizuku execution error"
-                        AppLogger.w(TAG, "AUTO fallback to Standard API after Shizuku error: $reason")
                         Result.success(standardProvider.capture(designMah, fallbackReason = reason))
                     }
                 } else {
-                    AppLogger.i(TAG, "AUTO using Standard API fallback (shizukuState=${availability.name})")
-                    Result.success(
-                        standardProvider.capture(
-                            designCapacityMah = designMah,
-                            fallbackReason = availability.name
-                        )
-                    )
+                    Result.success(standardProvider.capture(designCapacityMah = designMah, fallbackReason = availability.name))
                 }
             }
         }

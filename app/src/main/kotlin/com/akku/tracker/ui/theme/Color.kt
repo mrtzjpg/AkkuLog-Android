@@ -1,8 +1,8 @@
 package com.akku.tracker.ui.theme
 
 import androidx.compose.ui.graphics.Color
+import com.akku.tracker.domain.model.AppUsageColorGroup
 
-// Battery-Guru-inspired Material 3 Expressive palette (used when Dynamic Color is off or < Android 12)
 val BentoIndigoPrimaryLight = Color(0xFF4D4798)
 val BentoOnPrimaryLight = Color(0xFFFFFFFF)
 val BentoLavenderContainerLight = Color(0xFFE3DFFF)
@@ -35,10 +35,27 @@ val BentoSurfaceLowDark = Color(0xFF1A1922)
 val BentoSurfaceContainerDark = Color(0xFF21202B)
 val BentoSurfaceHighDark = Color(0xFF2B2A36)
 
-// Semantic battery & chart indicators (matching screenshots)
 val BatteryChargeGreen = Color(0xFF38A169)
 val BatteryChargeGreenDark = Color(0xFF68D391)
 val BatteryDischargeCoral = Color(0xFFE05252)
 val BatteryDischargeCoralDark = Color(0xFFFC8181)
 val DarkBadgePillLight = Color(0xFF343154)
 val DarkBadgePillDark = Color(0xFFDAD6FF)
+
+val CategorySystemColor = Color(0xFF607D8B)
+val CategorySocialColor = Color(0xFFE91E63)
+val CategoryStreamingColor = Color(0xFFFF7043)
+val CategoryGamesColor = Color(0xFF7E57C2)
+val CategoryNavigationColor = Color(0xFF26A69A)
+val CategoryProductivityColor = Color(0xFF42A5F5)
+val CategoryOtherColor = Color(0xFFFFB300)
+
+fun categoryColorFor(group: AppUsageColorGroup): Color = when (group) {
+    AppUsageColorGroup.SYSTEM -> CategorySystemColor
+    AppUsageColorGroup.SOCIAL -> CategorySocialColor
+    AppUsageColorGroup.STREAMING -> CategoryStreamingColor
+    AppUsageColorGroup.GAMES -> CategoryGamesColor
+    AppUsageColorGroup.NAVIGATION -> CategoryNavigationColor
+    AppUsageColorGroup.PRODUCTIVITY -> CategoryProductivityColor
+    AppUsageColorGroup.OTHER -> CategoryOtherColor
+}

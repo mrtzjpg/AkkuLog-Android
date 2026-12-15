@@ -1,12 +1,30 @@
 package com.akku.tracker.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.snap
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import com.akku.tracker.ui.screens.dashboard.HourlyCategoryBar
+import com.akku.tracker.domain.engine.LiveCurrentWindowSeries
+import com.akku.tracker.domain.model.LiveChartWindow
+import com.akku.tracker.ui.theme.categoryColorFor
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -541,6 +559,420 @@ fun DualChargeDischargeChart(
                 Text(
                     text = d.dayLabel,
                     style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+
+@Composable
+fun CategoryHourlyStackedChart(
+    bars: List<HourlyCategoryBar>,
+    selectedHourBucket: Long?,
+    highlightedPackage: String?,
+    onSelectHour: (Long) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    if (bars.isEmpty()) return
+
+    val reduced = LocalReducedMotion.current
+    val maxMah = bars.maxOfOrNull { it.totalMah }?.coerceAtLeast(1.0) ?: 1.0
+    val animProgress by animateFloatAsState(
+        targetValue = 1f,
+        animationSpec = if (reduced) snap() else expressiveSpringSpec(),
+        label = "category_chart_reveal"
+    )
+    val effectiveScale = if (reduced) 1f else animProgress
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(8.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(148.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
+            verticalAlignment = Alignment.Bottom
+        ) {
+            bars.forEach { bar ->
+                val isSelectedHour = selectedHourBucket == bar.timestampHour
+                val appMahInHour = highlightedPackage?.let { bar.mahByPackage[it] ?: 0.0 } ?: 0.0
+                val isAppPresent = highlightedPackage == null || appMahInHour > 0.05
+                val barAlpha = when {
+                    selectedHourBucket != null && !isSelectedHour -> 0.25f
+                    !isAppPresent -> 0.20f
+                    else -> 1f
+                }
+                val totalFrac = ((bar.totalMah / maxMah).toFloat() * effectiveScale).coerceIn(0.06f, 1f)
+
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .clip(RoundedCornerShape(8.dp))
+                        .then(
+                            if (isSelectedHour) {
+                                Modifier.border(1.5.dp, MaterialTheme.colorScheme.primary, RoundedCornerShape(8.dp))
+                            } else Modifier
+                        )
+                        .clickable { onSelectHour(bar.timestampHour) }
+                        .padding(horizontal = 1.dp, vertical = 2.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Bottom
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                        contentAlignment = Alignment.BottomCenter
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth(0.84f)
+                                .fillMaxHeight(totalFrac)
+                                .clip(RoundedCornerShape(topStart = 5.dp, topEnd = 5.dp, bottomStart = 2.dp, bottomEnd = 2.dp)),
+                            verticalArrangement = Arrangement.Bottom
+                        ) {
+                            bar.segments.forEach { seg ->
+                                val segWeight = (seg.mah / bar.totalMah.coerceAtLeast(0.01)).toFloat().coerceAtLeast(0.04f)
+                                val segHighlighted = highlightedPackage == null || highlightedPackage in seg.packages
+                                val segAlpha = if (segHighlighted) barAlpha else (barAlpha * 0.28f)
+                                Box(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .weight(segWeight)
+                                        .background(categoryColorFor(seg.category).copy(alpha = segAlpha))
+                                )
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = bar.label,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = if (isSelectedHour) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun WeeklyDrainHeatmap(
+    matrix: List<List<Float>>,
+    dayLabels: List<String>,
+    modifier: Modifier = Modifier
+) {
+    if (matrix.isEmpty()) return
+    val baseColor = MaterialTheme.colorScheme.primary
+    val emptyColor = MaterialTheme.colorScheme.surfaceContainerHighest.copy(alpha = 0.55f)
+
+    Column(
+        modifier = modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(4.dp)
+    ) {
+        matrix.forEachIndexed { rowIdx, hours ->
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
+            ) {
+                Text(
+                    text = dayLabels.getOrElse(rowIdx) { "" },
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.width(44.dp),
+                    maxLines = 1
+                )
+                hours.forEach { intensity ->
+                    val cellColor = if (intensity <= 0.02f) {
+                        emptyColor
+                    } else {
+                        baseColor.copy(alpha = 0.18f + intensity.coerceIn(0f, 1f) * 0.82f)
+                    }
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(14.dp)
+                            .clip(RoundedCornerShape(3.dp))
+                            .background(cellColor)
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 46.dp, top = 2.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            listOf("0h", "6h", "12h", "18h", "24h").forEach { tick ->
+                Text(
+                    text = tick,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+fun LivePulseDot(
+    color: Color,
+    modifier: Modifier = Modifier
+) {
+    val reduced = LocalReducedMotion.current
+    val alpha = if (reduced) {
+        1f
+    } else {
+        val transition = rememberInfiniteTransition(label = "live_pulse")
+        val anim by transition.animateFloat(
+            initialValue = 0.35f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 900),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "live_pulse_alpha"
+        )
+        anim
+    }
+    Box(
+        modifier = modifier
+            .size(8.dp)
+            .clip(RoundedCornerShape(50))
+            .background(color.copy(alpha = alpha))
+    )
+}
+
+
+/**
+ * High-resolution time-proportional current flow chart supporting 1Min / 10Min / 1Std / 6Std windows.
+ * - Preserves short current spikes without smoothing them away.
+ * - Handles Doze/idle gaps ([com.akku.tracker.domain.model.GapAwarePoint.isGapStart]) by drawing a subtle
+ *   dashed horizontal pause indicator instead of falsely dropping to 0 mA.
+ */
+@Composable
+fun GapAwareLiveCurrentChart(
+    series: LiveCurrentWindowSeries,
+    accentColor: Color,
+    unitSuffix: String = "mA",
+    modifier: Modifier = Modifier
+) {
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
+    val dotCenter = MaterialTheme.colorScheme.surface
+    val badgeBg = MaterialTheme.colorScheme.inverseSurface
+    val badgeFg = MaterialTheme.colorScheme.inverseOnSurface
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+
+    val points = series.points
+    val spanMillis = (series.windowEndMillis - series.windowStartMillis).coerceAtLeast(1_000L)
+    val maxVal = (points.maxOfOrNull { it.value } ?: 500f).coerceAtLeast(200f)
+    val yTop = ((maxVal * 1.10f) / 10f).toInt() * 10f
+
+    val yLabels = listOf(
+        "${yTop.toInt()} $unitSuffix",
+        "${(yTop * 0.75f).toInt()} $unitSuffix",
+        "${(yTop * 0.50f).toInt()} $unitSuffix",
+        "${(yTop * 0.25f).toInt()} $unitSuffix",
+        "0 $unitSuffix"
+    )
+
+    val xLabels = when (series.window) {
+        LiveChartWindow.MIN_1 -> listOf("60s", "45s", "30s", "15s", "0s")
+        LiveChartWindow.MIN_10 -> listOf("10m", "8m", "6m", "4m", "2m", "0m")
+        LiveChartWindow.HOUR_1 -> listOf("60m", "45m", "30m", "15m", "0m")
+        LiveChartWindow.HOUR_6 -> listOf("6h", "4.5h", "3h", "1.5h", "0h")
+    }
+
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(190.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .padding(end = 8.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                yLabels.forEach { label ->
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.labelSmall.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            Box(
+                modifier = Modifier
+                    .weight(1f)
+                    .fillMaxHeight()
+            ) {
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val gridDash = PathEffect.dashPathEffect(floatArrayOf(6f, 6f), 0f)
+                    val gapDash = PathEffect.dashPathEffect(floatArrayOf(10f, 8f), 0f)
+
+                    // Horizontal grid lines (0%, 25%, 50%, 75%, 100%)
+                    for (i in 0..4) {
+                        val y = size.height * (0.04f + (i / 4f) * 0.92f)
+                        drawLine(
+                            color = gridColor,
+                            start = Offset(0f, y),
+                            end = Offset(size.width, y),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = gridDash
+                        )
+                    }
+
+                    // Vertical grid lines matching x-axis ticks
+                    val vCount = (xLabels.size - 1).coerceAtLeast(1)
+                    for (i in 1 until vCount) {
+                        val x = size.width * (i.toFloat() / vCount)
+                        drawLine(
+                            color = gridColor.copy(alpha = 0.35f),
+                            start = Offset(x, size.height * 0.04f),
+                            end = Offset(x, size.height * 0.96f),
+                            strokeWidth = 1.dp.toPx(),
+                            pathEffect = gridDash
+                        )
+                    }
+
+                    if (points.isEmpty()) return@Canvas
+
+                    fun toOffset(ts: Long, v: Float): Offset {
+                        val fracX = ((ts - series.windowStartMillis).toFloat() / spanMillis).coerceIn(0f, 1f)
+                        val x = if (isRtl) size.width * (1f - fracX) else size.width * fracX
+                        val normY = (v / yTop.coerceAtLeast(1f)).coerceIn(0f, 1f)
+                        val y = size.height * (0.96f - normY * 0.92f)
+                        return Offset(x, y)
+                    }
+
+                    val baselineY = size.height * 0.96f
+                    val segments = mutableListOf<MutableList<Offset>>()
+                    val gapConnections = mutableListOf<Pair<Offset, Offset>>()
+
+                    var currentSegment = mutableListOf<Offset>()
+                    var prevOffset: Offset? = null
+
+                    for (pt in points) {
+                        val coord = toOffset(pt.timestampMillis, pt.value)
+                        if (pt.isGapStart && prevOffset != null) {
+                            if (currentSegment.isNotEmpty()) {
+                                segments += currentSegment
+                                currentSegment = mutableListOf()
+                            }
+                            gapConnections += (prevOffset to coord)
+                        }
+                        currentSegment += coord
+                        prevOffset = coord
+                    }
+                    if (currentSegment.isNotEmpty()) {
+                        segments += currentSegment
+                    }
+
+                    // Draw gap/Doze pause spans as honest dashed hold lines (never dropping to 0 mA)
+                    for ((from, to) in gapConnections) {
+                        val holdCorner = Offset(to.x, from.y)
+                        drawLine(
+                            color = accentColor.copy(alpha = 0.45f),
+                            start = from,
+                            end = holdCorner,
+                            strokeWidth = 1.6.dp.toPx(),
+                            pathEffect = gapDash
+                        )
+                        drawLine(
+                            color = accentColor.copy(alpha = 0.35f),
+                            start = holdCorner,
+                            end = to,
+                            strokeWidth = 1.2.dp.toPx(),
+                            pathEffect = gapDash
+                        )
+                    }
+
+                    // Draw continuous active segments with crisp spikes and soft area fill
+                    for (seg in segments) {
+                        if (seg.size == 1) {
+                            drawCircle(color = accentColor, radius = 3.dp.toPx(), center = seg.first())
+                            continue
+                        }
+                        val linePath = Path().apply {
+                            moveTo(seg.first().x, seg.first().y)
+                            for (i in 1 until seg.size) {
+                                lineTo(seg[i].x, seg[i].y)
+                            }
+                        }
+                        val areaPath = Path().apply {
+                            addPath(linePath)
+                            lineTo(seg.last().x, baselineY)
+                            lineTo(seg.first().x, baselineY)
+                            close()
+                        }
+                        drawPath(
+                            path = areaPath,
+                            brush = Brush.verticalGradient(
+                                colors = listOf(accentColor.copy(alpha = 0.28f), accentColor.copy(alpha = 0.02f)),
+                                startY = 0f,
+                                endY = baselineY
+                            )
+                        )
+                        drawPath(
+                            path = linePath,
+                            color = accentColor,
+                            style = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                        )
+                    }
+
+                    // Highlight latest sample point
+                    val latestCoord = segments.lastOrNull()?.lastOrNull()
+                    if (latestCoord != null) {
+                        drawCircle(color = accentColor, radius = 5.5.dp.toPx(), center = latestCoord)
+                        drawCircle(color = dotCenter, radius = 2.6.dp.toPx(), center = latestCoord)
+                    }
+                }
+
+                // Live latest value callout pill (bottom-end)
+                points.lastOrNull()?.let { latest ->
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 4.dp, bottom = 8.dp)
+                            .clip(RoundedCornerShape(50))
+                            .background(badgeBg)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = "${latest.value.toInt()} $unitSuffix",
+                            style = MaterialTheme.typography.labelSmall.tabular(),
+                            color = badgeFg
+                        )
+                    }
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 52.dp, top = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            xLabels.forEach { tick ->
+                Text(
+                    text = tick,
+                    style = MaterialTheme.typography.labelSmall.tabular(),
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }

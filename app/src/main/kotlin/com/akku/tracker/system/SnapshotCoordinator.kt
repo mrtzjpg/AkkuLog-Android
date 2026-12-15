@@ -4,15 +4,23 @@ import android.content.Context
 import android.content.Intent
 import com.akku.tracker.data.log.AppLogger
 import com.akku.tracker.data.prefs.PreferencesRepository
+import com.akku.tracker.data.provider.BatteryCapacityDetector
 import com.akku.tracker.data.provider.BatteryDataProvider
 import com.akku.tracker.data.provider.DeviceHardwareSampler
 import com.akku.tracker.data.provider.InstalledAppsInspector
+import com.akku.tracker.data.provider.StandardApiProvider
 import com.akku.tracker.data.repository.BatteryRepository
 import com.akku.tracker.domain.engine.DeltaEngine
 import com.akku.tracker.domain.engine.EtaEngine
+import com.akku.tracker.domain.engine.TelemetryCadenceDecision
+import com.akku.tracker.domain.engine.TelemetryCadenceInput
+import com.akku.tracker.domain.engine.TelemetryCadencePolicy
+import com.akku.tracker.domain.model.AppCategory
 import com.akku.tracker.domain.model.AppVersionRecord
 import com.akku.tracker.domain.model.DataSource
+import com.akku.tracker.domain.model.HourlyAppStat
 import com.akku.tracker.domain.model.HourlyDeviceStat
+import com.akku.tracker.domain.model.TelemetrySample
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -30,23 +38,61 @@ class SnapshotCoordinator(
     private val context: Context,
     private val dataProvider: BatteryDataProvider,
     private val hardwareSampler: DeviceHardwareSampler,
+    private val capacityDetector: BatteryCapacityDetector,
+    private val standardProvider: StandardApiProvider,
     private val appsInspector: InstalledAppsInspector,
     private val repository: BatteryRepository,
     private val preferencesRepository: PreferencesRepository,
     private val chargingNotificationManager: ChargingLiveNotificationManager,
     private val anomalyNotificationManager: AnomalyNotificationManager,
     private val deltaEngine: DeltaEngine = DeltaEngine(),
-    private val etaEngine: EtaEngine = EtaEngine()
+    private val etaEngine: EtaEngine = EtaEngine(),
+    private val cadencePolicy: TelemetryCadencePolicy = TelemetryCadencePolicy()
 ) {
 
     private val captureMutex = Mutex()
+    @Volatile
+    private var lastForegroundOpenTriggerMs: Long = 0L
+
+    suspend fun detectAndPersistCapacity(): Double {
+        val prefs = preferencesRepository.preferencesFlow.first()
+        val detected = capacityDetector.detect(prefs.manualCapacityOverrideMah)
+        preferencesRepository.saveDetectedCapacity(detected)
+        if (detected.hardwareFullCapacityMah != null) {
+            val sample = hardwareSampler.sample(detected.designCapacityMah)
+            repository.recordHardwareHealthIfChanged(
+                timestampMillis = sample.timestampMillis,
+                hardwareFullCapacityMah = detected.hardwareFullCapacityMah,
+                designCapacityMah = detected.designCapacityMah,
+                cycleCount = detected.hardwareCycleCount ?: (repository.getLatestHealthLog()?.cycleCount ?: 0.0),
+                tempCelsius = sample.temperatureCelsius
+            )
+        }
+        AppLogger.i(TAG, "Capacity detected: ${detected.designCapacityMah} mAh (source=${detected.source}, hwFull=${detected.hardwareFullCapacityMah})")
+        return detected.designCapacityMah
+    }
+
+    suspend fun runForegroundStartSnapshotIfNeeded() {
+        val now = System.currentTimeMillis()
+        if (now - lastForegroundOpenTriggerMs < FOREGROUND_DEBOUNCE_MS) return
+        val prefs = preferencesRepository.preferencesFlow.first()
+        if (prefs.lastSnapshotMillis > 0L && (now - prefs.lastSnapshotMillis) < FOREGROUND_DEBOUNCE_MS) return
+        lastForegroundOpenTriggerMs = now
+        runSnapshot("app_foreground_open")
+    }
 
     suspend fun runSnapshot(triggerReason: String): Result<Unit> =
         runSnapshotDetailed(triggerReason).map { Unit }
 
     suspend fun runSnapshotDetailed(triggerReason: String): Result<SnapshotRunSummary> = captureMutex.withLock {
+        val prefsBefore = preferencesRepository.preferencesFlow.first()
+        val effectiveDesignMah = if (prefsBefore.manualCapacityOverrideMah != null) {
+            prefsBefore.effectiveDesignCapacityMah
+        } else {
+            detectAndPersistCapacity()
+        }
         val prefs = preferencesRepository.preferencesFlow.first()
-        AppLogger.i(TAG, "Starting snapshot (trigger=$triggerReason, mode=${prefs.providerMode})")
+        AppLogger.i(TAG, "Starting snapshot (trigger=$triggerReason, mode=${prefs.providerMode}, cap=$effectiveDesignMah)")
 
         val snapshotResult = dataProvider.captureSnapshot(prefs.providerMode)
         val snapshot = snapshotResult.getOrElse { err ->
@@ -59,8 +105,6 @@ class SnapshotCoordinator(
         val previousMap = repository.getPreviousSnapshotsMap()
         val isInitialRun = previousMap.isEmpty()
 
-        // Never dump pre-existing multi-day dumpsys batterystats backlog into "Today" on first install;
-        // establish baseline first and record accurate deltas from this point onward.
         val deltaResult = deltaEngine.computeDeltas(
             dateIso = dateIso,
             capturedAtMillis = now,
@@ -107,8 +151,27 @@ class SnapshotCoordinator(
             if (snapshot.deviceSample.isCharging) it.chargingBgMah else it.backgroundMah
         }
 
-        // Compute real wall-clock screen-on / screen-off duration since previous snapshot
-        // (never sum overlapping per-app foreground times across 100+ apps).
+        val hourlyAppDeltas = deltaResult.dailyDeltas.mapNotNull { delta ->
+            val mah = if (snapshot.deviceSample.isCharging) delta.onChargerMah else delta.onBatteryMah
+            val durMs = delta.foregroundTimeMs + delta.backgroundTimeMs
+            if (mah <= 0.01 && durMs <= 0L) return@mapNotNull null
+            val meta = installedMeta[delta.packageName]
+            val colorGroup = meta?.colorGroup ?: appsInspector.resolveColorGroup(
+                packageName = delta.packageName,
+                category = AppCategory.UNDEFINED,
+                isSystemApp = false
+            )
+            HourlyAppStat(
+                timestampHour = hourBucket,
+                packageName = delta.packageName,
+                appLabel = delta.appLabelCache,
+                category = colorGroup,
+                mah = mah,
+                durationMs = durMs,
+                isCharging = snapshot.deviceSample.isCharging
+            )
+        }
+
         val elapsedSincePrevMs = if (prefs.lastSnapshotMillis > 0L && now > prefs.lastSnapshotMillis) {
             (now - prefs.lastSnapshotMillis).coerceIn(0L, 3_600_000L)
         } else {
@@ -128,10 +191,30 @@ class SnapshotCoordinator(
             isCharging = snapshot.deviceSample.isCharging
         )
 
+        val fgPkg = standardProvider.resolveForegroundPackage()
+        val telemetrySample = TelemetrySample(
+            timestampMillis = now,
+            currentMa = DeviceHardwareSampler.normalizeSignedCurrentMa(
+                snapshot.deviceSample.currentMicroAmps,
+                snapshot.deviceSample.isCharging
+            ),
+            voltageMv = snapshot.deviceSample.voltageMilliVolts,
+            tempCelsius = snapshot.deviceSample.temperatureCelsius,
+            batteryPercent = snapshot.deviceSample.batteryLevelPercent,
+            isCharging = snapshot.deviceSample.isCharging,
+            isScreenOn = snapshot.deviceSample.isScreenOn,
+            isDeviceIdleMode = snapshot.deviceSample.isDeviceIdleMode,
+            foregroundPackage = fgPkg
+        )
+
+        val prevTelemetry = repository.getLatestTelemetrySample()
+
         repository.persistSnapshotDelta(
             dailyDeltas = deltaResult.dailyDeltas,
+            hourlyAppDeltas = hourlyAppDeltas,
             updatedSnapshots = deltaResult.updatedSnapshots,
             hourlyDelta = hourlyDelta,
+            telemetrySample = telemetrySample,
             versionRecords = versionRecords,
             uninstalledPackages = uninstalled
         )
@@ -142,10 +225,15 @@ class SnapshotCoordinator(
             fallbackReason = snapshot.fallbackReason
         )
 
-        updateChargingSessionIfNeeded(snapshot.deviceSample, prefs.designCapacityMah)
+        val cadenceDecision = evaluateAndPersistCadence(telemetrySample, prevTelemetry?.tempCelsius)
+        TelemetryScheduler.applyDecision(context, cadenceDecision)
+
+        updateChargingSessionIfNeeded(snapshot.deviceSample, effectiveDesignMah)
 
         val latestHealth = repository.getLatestHealthLog()
-        val fullCapacityMah = latestHealth?.estimatedFullCapacityMah ?: prefs.designCapacityMah
+        val fullCapacityMah = prefs.hardwareFullCapacityMah
+            ?: latestHealth?.estimatedFullCapacityMah
+            ?: effectiveDesignMah
         val recentHours = repository.getRecentHourlyStats(hoursBack = 48)
         val etaCache = etaEngine.buildSnapshotCache(
             deviceSample = snapshot.deviceSample,
@@ -184,18 +272,57 @@ class SnapshotCoordinator(
             versionsSynced = versionRecords.size,
             fallbackReason = snapshot.fallbackReason
         )
-        AppLogger.i(
-            TAG,
-            "Snapshot saved: source=${summary.source}, samples=${summary.capturedApps}, deltas=${summary.writtenDeltas}, resets=${summary.resetCount}, versions=${summary.versionsSynced}, initial=$isInitialRun, charging=${snapshot.deviceSample.isCharging}"
-        )
+        AppLogger.i(TAG, "Snapshot saved: source=${summary.source}, samples=${summary.capturedApps}, deltas=${summary.writtenDeltas}, hourlyApps=${hourlyAppDeltas.size}, initial=$isInitialRun")
         return Result.success(summary)
+    }
+
+    suspend fun captureCoupledTelemetrySample(reason: String): TelemetryCadenceDecision {
+        val prefs = preferencesRepository.preferencesFlow.first()
+        val prev = repository.getLatestTelemetrySample()
+        val fgPkg = standardProvider.resolveForegroundPackage()
+        val sample = hardwareSampler.sampleTelemetry(
+            designCapacityMah = prefs.effectiveDesignCapacityMah,
+            foregroundPackage = fgPkg
+        )
+        repository.recordTelemetrySample(sample)
+        val decision = evaluateAndPersistCadence(sample, prev?.tempCelsius)
+        AppLogger.d(TAG, "Coupled telemetry ($reason): ${sample.currentMa}mA, ${sample.tempCelsius}C, fg=$fgPkg -> $decision")
+        return decision
+    }
+
+    private suspend fun evaluateAndPersistCadence(
+        sample: TelemetrySample,
+        previousTempCelsius: Float?
+    ): TelemetryCadenceDecision {
+        val elevatedStart = preferencesRepository.getScreenOffElevatedStartMillis()
+        val decision = cadencePolicy.decide(
+            TelemetryCadenceInput(
+                isCharging = sample.isCharging,
+                isScreenOn = sample.isScreenOn,
+                isDeviceIdleMode = sample.isDeviceIdleMode,
+                normalizedCurrentMa = sample.currentMa,
+                currentTempCelsius = sample.tempCelsius,
+                previousTempCelsius = previousTempCelsius,
+                screenOffElevatedStartMillis = elevatedStart,
+                nowMillis = sample.timestampMillis
+            )
+        )
+        if (!sample.isScreenOn && decision is TelemetryCadenceDecision.ScheduleAfterMinutes && decision.isElevatedWindow) {
+            if (elevatedStart == null) preferencesRepository.setScreenOffElevatedStartMillis(sample.timestampMillis)
+        } else if (elevatedStart != null) {
+            preferencesRepository.setScreenOffElevatedStartMillis(null)
+        }
+        return decision
     }
 
     suspend fun refreshFastDeviceEtaOnly() {
         val prefs = preferencesRepository.preferencesFlow.first()
-        val deviceSample = hardwareSampler.sample(prefs.designCapacityMah)
+        val designMah = prefs.effectiveDesignCapacityMah
+        val deviceSample = hardwareSampler.sample(designMah)
         val latestHealth = repository.getLatestHealthLog()
-        val fullCapacityMah = latestHealth?.estimatedFullCapacityMah ?: prefs.designCapacityMah
+        val fullCapacityMah = prefs.hardwareFullCapacityMah
+            ?: latestHealth?.estimatedFullCapacityMah
+            ?: designMah
         val recentHours = repository.getRecentHourlyStats(hoursBack = 48)
         val etaCache = etaEngine.buildSnapshotCache(
             deviceSample = deviceSample,
@@ -242,10 +369,6 @@ class SnapshotCoordinator(
             } else {
                 null
             }
-            AppLogger.i(
-                TAG,
-                "Completing charging session: ${active.startLevel}% -> ${sample.batteryLevelPercent}%, measuredMah=$measuredMah"
-            )
             repository.completeChargingSession(
                 timestampMillis = sample.timestampMillis,
                 endLevel = sample.batteryLevelPercent,
@@ -259,5 +382,6 @@ class SnapshotCoordinator(
 
     companion object {
         private const val TAG = "SnapshotCoord"
+        private const val FOREGROUND_DEBOUNCE_MS = 90_000L
     }
 }

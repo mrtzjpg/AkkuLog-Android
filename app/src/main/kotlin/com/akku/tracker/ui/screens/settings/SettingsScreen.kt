@@ -30,7 +30,12 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.SegmentedButtonDefaults
 import androidx.compose.material3.SingleChoiceSegmentedButtonRow
@@ -61,6 +66,7 @@ import com.akku.tracker.data.log.AppLogEntry
 import com.akku.tracker.data.log.LogLevel
 import com.akku.tracker.data.shizuku.ShizukuAvailability
 import com.akku.tracker.data.shizuku.ShizukuDiagnostics
+import com.akku.tracker.domain.model.BackgroundLiveTrackingMode
 import com.akku.tracker.domain.model.ProviderMode
 import com.akku.tracker.ui.theme.AkkuTheme
 import com.akku.tracker.ui.theme.ExpressiveCardShape
@@ -115,6 +121,9 @@ fun SettingsScreen(
             runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
         },
         onSetSnapshotInterval = viewModel::setSnapshotInterval,
+        onSetManualCapacity = viewModel::setManualCapacityOverride,
+        onResetManualCapacity = viewModel::resetManualCapacityOverride,
+        onSetBackgroundLiveMode = viewModel::setBackgroundLiveTrackingMode,
         onSetLiveChargingNotification = viewModel::setLiveChargingNotification,
         onSetAnomalyAlerts = viewModel::setAnomalyAlerts,
         onSetTileTapOpensApp = viewModel::setTileTapOpensApp,
@@ -148,6 +157,9 @@ internal fun SettingsScreenContent(
     onRefreshPermissions: () -> Unit,
     onOpenUsageAccess: () -> Unit,
     onSetSnapshotInterval: (Int) -> Unit,
+    onSetManualCapacity: (Double) -> Unit = {},
+    onResetManualCapacity: () -> Unit = {},
+    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit = {},
     onSetLiveChargingNotification: (Boolean) -> Unit,
     onSetAnomalyAlerts: (Boolean) -> Unit,
     onSetTileTapOpensApp: (Boolean) -> Unit,
@@ -260,6 +272,85 @@ internal fun SettingsScreenContent(
                             ) {
                                 Text("${mins}m", style = MaterialTheme.typography.labelLarge.tabular())
                             }
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                    Text(
+                        text = stringResource(R.string.settings_bg_live_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_bg_live_desc),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        val liveModes = listOf(
+                            BackgroundLiveTrackingMode.OFF to R.string.bg_live_mode_off,
+                            BackgroundLiveTrackingMode.CHARGING_ONLY to R.string.bg_live_mode_charging,
+                            BackgroundLiveTrackingMode.ACTIVE to R.string.bg_live_mode_active
+                        )
+                        liveModes.forEachIndexed { idx, (mode, labelRes) ->
+                            SegmentedButton(
+                                selected = state.prefs.backgroundLiveTrackingMode == mode,
+                                onClick = { onSetBackgroundLiveMode(mode) },
+                                shape = SegmentedButtonDefaults.itemShape(idx, liveModes.size)
+                            ) {
+                                Text(
+                                    text = stringResource(labelRes),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+
+                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                    var capacityInput by remember(state.prefs.effectiveDesignCapacityMah) {
+                        mutableStateOf(state.prefs.effectiveDesignCapacityMah.toInt().toString())
+                    }
+                    Text(
+                        text = stringResource(R.string.settings_manual_capacity_title),
+                        style = MaterialTheme.typography.titleMedium
+                    )
+                    Text(
+                        text = stringResource(R.string.settings_manual_capacity_desc) + " · " +
+                            stringResource(R.string.capacity_source_label, state.prefs.capacitySource.name),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        OutlinedTextField(
+                            value = capacityInput,
+                            onValueChange = { txt -> capacityInput = txt.filter { it.isDigit() }.take(5) },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            suffix = { Text("mAh") },
+                            modifier = Modifier.weight(1f)
+                        )
+                        FilledTonalButton(
+                            onClick = {
+                                capacityInput.toDoubleOrNull()?.takeIf { it in 1000.0..20000.0 }?.let {
+                                    onSetManualCapacity(it)
+                                }
+                            }
+                        ) {
+                            Text(stringResource(R.string.settings_manual_capacity_apply))
+                        }
+                    }
+                    if (state.prefs.manualCapacityOverrideMah != null) {
+                        OutlinedButton(
+                            onClick = onResetManualCapacity,
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(stringResource(R.string.settings_manual_capacity_reset))
                         }
                     }
                 }

@@ -5,20 +5,34 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.akku.tracker.AkkuAppContainer
+import com.akku.tracker.domain.engine.DrainCauseCorrelator
+import com.akku.tracker.domain.engine.InstantBatteryReportEngine
 import com.akku.tracker.domain.model.BatteryHealthRecord
+import com.akku.tracker.domain.model.CalibrationProgress
+import com.akku.tracker.domain.model.CapacitySource
 import com.akku.tracker.domain.model.ChargingSession
+import com.akku.tracker.domain.model.DailyAppStat
+import com.akku.tracker.domain.model.HourlyAppStat
+import com.akku.tracker.domain.model.HourlyDeviceStat
+import com.akku.tracker.domain.model.InstantBatteryReport
+import com.akku.tracker.domain.model.TelemetrySample
+import com.akku.tracker.system.AiReportResult
 import com.akku.tracker.ui.components.ChartBarPoint
 import com.akku.tracker.ui.components.DualBarDayPoint
 import com.akku.tracker.ui.components.LineSeriesPoint
+import com.akku.tracker.ui.screens.dashboard.AiReportUiState
 import com.akku.tracker.ui.screens.dashboard.BentoHealthAndSessionSummary
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
@@ -47,92 +61,123 @@ data class BatteryHealthUiState(
 
 class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewModel() {
 
+    private val correlator = DrainCauseCorrelator()
+    private val reportEngine = InstantBatteryReportEngine()
+    private val aiReportStateFlow = MutableStateFlow<AiReportUiState>(AiReportUiState.Idle)
+
+    private val telemetryAndAppsFlow = combine(
+        container.batteryRepository.observeTelemetrySamplesSince(hoursBack = 168),
+        container.batteryRepository.observeHourlyAppStatsSince(hoursBack = 168),
+        container.batteryRepository.observeDailyStatsSince(daysBack = 14)
+    ) { samples, hourlyApps, dailyApps -> Triple(samples, hourlyApps, dailyApps) }
+
     val uiState: StateFlow<BatteryHealthUiState> = combine(
         container.batteryRepository.observeBatteryHealthLogs(),
         container.batteryRepository.observeChargingSessions(),
         container.batteryRepository.observeHourlyDeviceStats(daysBack = 14),
         container.batteryRepository.observeLifetimeContextSplit(),
-        container.preferencesRepository.preferencesFlow
-    ) { healthLogs: List<BatteryHealthRecord>,
-        sessions: List<ChargingSession>,
-        hourly,
-        contextSplit,
-        prefs ->
+        container.preferencesRepository.preferencesFlow,
+        telemetryAndAppsFlow,
+        aiReportStateFlow
+    ) { values ->
+        @Suppress("UNCHECKED_CAST")
+        val healthLogs = values[0] as List<BatteryHealthRecord>
+        @Suppress("UNCHECKED_CAST")
+        val sessions = values[1] as List<ChargingSession>
+        @Suppress("UNCHECKED_CAST")
+        val hourly = values[2] as List<HourlyDeviceStat>
+        val contextSplit = values[3] as com.akku.tracker.data.db.ContextEnergySplitRow
+        val prefs = values[4] as com.akku.tracker.data.prefs.UserPreferences
+        @Suppress("UNCHECKED_CAST")
+        val (telemetrySamples, hourlyApps, dailyApps) = values[5] as Triple<List<TelemetrySample>, List<HourlyAppStat>, List<DailyAppStat>>
+        val aiReportState = values[6] as AiReportUiState
 
         val latest = healthLogs.firstOrNull()
-        val designMah = latest?.designCapacityMah ?: prefs.designCapacityMah
-        val estimatedMah = latest?.estimatedFullCapacityMah ?: designMah
-        val healthPct = ((estimatedMah / designMah.coerceAtLeast(1000.0)) * 100.0)
-            .toInt()
-            .coerceIn(1, 100)
+        val designMah = prefs.effectiveDesignCapacityMah
+        val estimatedMah = prefs.hardwareFullCapacityMah ?: latest?.estimatedFullCapacityMah ?: designMah
+        val healthPct = ((estimatedMah / designMah.coerceAtLeast(1000.0)) * 100.0).toInt().coerceIn(1, 100)
+
+        val zone = ZoneId.systemDefault()
+        val qualifyingCharges = sessions.count {
+            it.isCompleted && (it.endLevel - it.startLevel) >= 20 && it.chargedMah > 200.0
+        }
+        val hasVerifiedHardwareCap = prefs.hardwareFullCapacityMah != null &&
+            prefs.capacitySource in setOf(CapacitySource.SYSFS_DIRECT, CapacitySource.SHIZUKU_SYSFS)
+        val observedUsageDays = hourly
+            .map { Instant.ofEpochMilli(it.timestampHour).atZone(zone).toLocalDate() }
+            .distinct()
+            .size
+            .coerceAtLeast(dailyApps.map { it.date }.distinct().size)
+
+        val calibration = CalibrationProgress(
+            completedQualifyingCharges = qualifyingCharges,
+            requiredQualifyingCharges = 3,
+            minChargeDeltaPercent = 20,
+            hasVerifiedHardwareCapacity = hasVerifiedHardwareCap,
+            observedUsageDays = observedUsageDays,
+            requiredUsageDays = 3
+        )
 
         val liveSample = container.hardwareSampler.sample(designMah)
         val liveMa = (abs(liveSample.currentMicroAmps) / 1000.0).roundToInt()
         val liveV = liveSample.voltageMilliVolts / 1000.0
         val liveW = (liveMa / 1000.0) * liveV
 
-        val zone = ZoneId.systemDefault()
         val recentHours = hourly.takeLast(24)
+        val timeFmt = DateTimeFormatter.ofPattern("HH:mm")
 
         val tempPoints = recentHours.takeLast(16).map {
             val h = Instant.ofEpochMilli(it.timestampHour).atZone(zone).hour
             ChartBarPoint(label = "${h}h", primaryValue = it.avgTempCelsius.toDouble())
         }
 
-        val tempSeries = recentHours.takeLast(16).map {
-            val h = Instant.ofEpochMilli(it.timestampHour).atZone(zone).hour
-            LineSeriesPoint(label = "${h}h", value = it.avgTempCelsius)
-        }.ifEmpty {
-            listOf(
-                LineSeriesPoint("Jetzt", liveSample.temperatureCelsius),
-                LineSeriesPoint("Jetzt", liveSample.temperatureCelsius)
-            )
+        val tempSeries = if (telemetrySamples.size >= 4) {
+            telemetrySamples.takeLast(24).map { s ->
+                LineSeriesPoint(Instant.ofEpochMilli(s.timestampMillis).atZone(zone).toLocalTime().format(timeFmt), s.tempCelsius)
+            }
+        } else {
+            recentHours.takeLast(16).map {
+                LineSeriesPoint("${Instant.ofEpochMilli(it.timestampHour).atZone(zone).hour}h", it.avgTempCelsius)
+            }.ifEmpty {
+                listOf(LineSeriesPoint("Now", liveSample.temperatureCelsius), LineSeriesPoint("Now", liveSample.temperatureCelsius))
+            }
         }
 
-        val currentSeries = recentHours.takeLast(16).map {
-            val h = Instant.ofEpochMilli(it.timestampHour).atZone(zone).hour
-            val totalMs = (it.screenOnMs + it.screenOffMs).coerceAtLeast(1L)
-            val estMa = ((it.screenOnMah + it.screenOffMah) / (totalMs / 3_600_000.0))
-                .toFloat()
-                .coerceIn(30f, 3500f)
-            LineSeriesPoint(label = "${h}h", value = if (estMa > 35f) estMa else liveMa.toFloat())
-        }.ifEmpty {
-            listOf(
-                LineSeriesPoint("Jetzt", liveMa.toFloat()),
-                LineSeriesPoint("Jetzt", liveMa.toFloat())
-            )
+        val currentSeries = if (telemetrySamples.size >= 4) {
+            telemetrySamples.takeLast(24).map { s ->
+                LineSeriesPoint(Instant.ofEpochMilli(s.timestampMillis).atZone(zone).toLocalTime().format(timeFmt), abs(s.currentMa).toFloat())
+            }
+        } else {
+            recentHours.takeLast(16).map {
+                val h = Instant.ofEpochMilli(it.timestampHour).atZone(zone).hour
+                val totalMs = (it.screenOnMs + it.screenOffMs).coerceAtLeast(1L)
+                val estMa = ((it.screenOnMah + it.screenOffMah) / (totalMs / 3_600_000.0)).toFloat().coerceIn(30f, 3500f)
+                LineSeriesPoint("${h}h", if (estMa > 35f) estMa else liveMa.toFloat())
+            }.ifEmpty {
+                listOf(LineSeriesPoint("Now", liveMa.toFloat()), LineSeriesPoint("Now", liveMa.toFloat()))
+            }
         }
 
         val healthSeries = healthLogs.take(12).asReversed().mapIndexed { idx, rec ->
-            val pct = ((rec.estimatedFullCapacityMah / rec.designCapacityMah.coerceAtLeast(1000.0)) * 100.0)
-                .toFloat()
-                .coerceIn(75f, 100f)
-            LineSeriesPoint(label = "#${idx + 1}", value = pct)
-        }.ifEmpty {
-            listOf(LineSeriesPoint("Heute", healthPct.toFloat()))
-        }
+            val pct = ((rec.estimatedFullCapacityMah / rec.designCapacityMah.coerceAtLeast(1000.0)) * 100.0).toFloat().coerceIn(75f, 100f)
+            LineSeriesPoint("#${idx + 1}", pct)
+        }.ifEmpty { listOf(LineSeriesPoint("Now", healthPct.toFloat())) }
 
-        val minTemp = recentHours.minOfOrNull { it.avgTempCelsius } ?: liveSample.temperatureCelsius
-        val maxTemp = recentHours.maxOfOrNull { it.avgTempCelsius } ?: liveSample.temperatureCelsius
+        val minTemp = telemetrySamples.takeLast(48).minOfOrNull { it.tempCelsius }
+            ?: recentHours.minOfOrNull { it.avgTempCelsius } ?: liveSample.temperatureCelsius
+        val maxTemp = telemetrySamples.takeLast(48).maxOfOrNull { it.tempCelsius }
+            ?: recentHours.maxOfOrNull { it.avgTempCelsius } ?: liveSample.temperatureCelsius
 
         val today = LocalDate.now(zone)
-        val hoursByDate = hourly.groupBy {
-            Instant.ofEpochMilli(it.timestampHour).atZone(zone).toLocalDate()
-        }
-        val sessionsByDate = sessions.groupBy {
-            Instant.ofEpochMilli(it.startTime).atZone(zone).toLocalDate()
-        }
+        val hoursByDate = hourly.groupBy { Instant.ofEpochMilli(it.timestampHour).atZone(zone).toLocalDate() }
+        val sessionsByDate = sessions.groupBy { Instant.ofEpochMilli(it.startTime).atZone(zone).toLocalDate() }
 
         val dualBars = (6 downTo 0).map { offset ->
             val d = today.minusDays(offset.toLong())
             val dayLabel = d.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault()).take(2)
-            val dayHours = hoursByDate[d].orEmpty()
-            val disMah = dayHours.filter { !it.isCharging }.sumOf { it.screenOnMah + it.screenOffMah }
+            val disMah = hoursByDate[d].orEmpty().filter { !it.isCharging }.sumOf { it.screenOnMah + it.screenOffMah }
             val disPct = ((disMah / estimatedMah.coerceAtLeast(1000.0)) * 100.0).toFloat().coerceIn(0f, 200f)
-            val chgPct = sessionsByDate[d].orEmpty()
-                .sumOf { (it.endLevel - it.startLevel).coerceAtLeast(0) }
-                .toFloat()
-                .coerceIn(0f, 200f)
+            val chgPct = sessionsByDate[d].orEmpty().sumOf { (it.endLevel - it.startLevel).coerceAtLeast(0) }.toFloat().coerceIn(0f, 200f)
             DualBarDayPoint(dayLabel = dayLabel, chargedPercent = chgPct, dischargedPercent = disPct)
         }
 
@@ -144,16 +189,30 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
         val totalSessionHours = ((sessionScreenOnMs + sessionScreenOffMs) / 3_600_000.0).coerceAtLeast(0.1)
         val sessionRatePct = sessionPct / totalSessionHours
 
-        // Compute intuitive 0..100 weekly battery care score from health, temperature & deep discharge behavior
-        val tempPenalty = ((maxTemp - 36f).coerceAtLeast(0f) * 2.5f).roundToInt()
-        val score = (healthPct - tempPenalty).coerceIn(55, 99)
+        val correlatedFindings = correlator.analyze(
+            samples = telemetrySamples,
+            hourlyApps = hourlyApps,
+            labelResolver = { pkg -> container.appsInspector.resolveLabel(pkg) }
+        )
+
+        val instantReport: InstantBatteryReport = reportEngine.buildWeeklyReport(
+            hourlyStats = hourly,
+            dailyApps = dailyApps,
+            sessions = sessions,
+            findings = correlatedFindings,
+            designCapacityMah = designMah,
+            calibration = calibration,
+            zoneId = zone
+        )
 
         val bentoSummary = BentoHealthAndSessionSummary(
             estimatedCapacityMah = estimatedMah,
             designCapacityMah = designMah,
+            capacitySource = prefs.capacitySource,
+            calibration = calibration,
             healthPercent = healthPct,
-            cycleCount = latest?.cycleCount ?: 0.0,
-            batteryScore = score,
+            cycleCount = prefs.hardwareCycleCount ?: latest?.cycleCount ?: 0.0,
+            batteryScore = instantReport.score,
             sessionPercentDelta = sessionPct,
             sessionMahDelta = sessionMah,
             sessionDurationMs = sessionScreenOnMs + sessionScreenOffMs,
@@ -170,7 +229,10 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
             weeklyDualBars = dualBars,
             totalChargedPercentWeek = dualBars.sumOf { it.chargedPercent.toInt() },
             totalDischargedPercentWeek = dualBars.sumOf { it.dischargedPercent.toInt() },
-            chargingSessions = sessions
+            chargingSessions = sessions,
+            correlatedFindings = correlatedFindings,
+            instantReport = instantReport,
+            aiReportState = aiReportState
         )
 
         BatteryHealthUiState(
@@ -179,7 +241,7 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
             estimatedCapacityMah = estimatedMah,
             designCapacityMah = designMah,
             healthPercent = healthPct,
-            cycleCount = latest?.cycleCount ?: 0.0,
+            cycleCount = bentoSummary.cycleCount,
             currentTempCelsius = liveSample.temperatureCelsius,
             liveCurrentMa = liveMa,
             livePowerWatts = liveW,
@@ -199,6 +261,20 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
         started = SharingStarted.WhileSubscribed(5_000L),
         initialValue = BatteryHealthUiState(isLoading = true)
     )
+
+    fun requestAiReport() {
+        val currentReport = uiState.value.bentoSummary.instantReport
+        if (aiReportStateFlow.value is AiReportUiState.Generating) return
+        viewModelScope.launch {
+            aiReportStateFlow.value = AiReportUiState.Generating
+            when (val res = container.aiReportController.generateAiReport(currentReport)) {
+                is AiReportResult.Generated -> aiReportStateFlow.value = AiReportUiState.Generated(res.text, res.providerName, res.languageTag)
+                is AiReportResult.NanoUnavailableComingSoon -> aiReportStateFlow.value = AiReportUiState.ComingSoon(res.languageTag)
+            }
+        }
+    }
+
+    fun resetAiReportState() { aiReportStateFlow.value = AiReportUiState.Idle }
 
     class Factory(private val container: AkkuAppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
