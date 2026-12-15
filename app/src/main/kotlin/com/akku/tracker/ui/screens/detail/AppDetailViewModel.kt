@@ -26,11 +26,13 @@ data class AppDetailUiState(
     val errorMessage: String? = null,
     val packageName: String = "",
     val appLabel: String = "",
+    val latestVersionName: String? = null,
     val isUninstalled: Boolean = false,
     val totalOnBatteryMah: Double = 0.0,
     val totalOnChargerMah: Double = 0.0,
     val totalFgTimeMs: Long = 0L,
     val totalBgTimeMs: Long = 0L,
+    val totalWakelockMs: Long = 0L,
     val fgMahPerHour: Double = 0.0,
     val backgroundSharePercent: Int = 0,
     val wifiSharePercent: Int = 0,
@@ -97,6 +99,8 @@ class AppDetailViewModel(
         val isUninstalled = installedMeta == null || history.any { it.isUninstalled }
         val label = installedMeta?.label ?: history.lastOrNull()?.appLabelCache ?: packageName
         val category = installedMeta?.category ?: AppCategory.UNDEFINED
+        val latestVer = installedMeta?.versionName?.takeIf { it.isNotBlank() }
+            ?: versions.firstOrNull()?.versionName?.takeIf { it.isNotBlank() }
 
         val onBatteryFg = history.sumOf { it.foregroundMah }
         val onBatteryBg = history.sumOf { it.backgroundMah }
@@ -104,6 +108,7 @@ class AppDetailViewModel(
         val totalOnBattery = onBatteryFg + onBatteryBg
         val fgMs = history.sumOf { it.foregroundTimeMs }
         val bgMs = history.sumOf { it.backgroundTimeMs }
+        val wlMs = history.sumOf { it.wakelockTimeMs }
         val wifiMs = history.sumOf { it.wifiTimeMs }
         val mobileMs = history.sumOf { it.mobileTimeMs }
 
@@ -128,11 +133,13 @@ class AppDetailViewModel(
             errorMessage = null,
             packageName = packageName,
             appLabel = label,
+            latestVersionName = latestVer,
             isUninstalled = isUninstalled,
             totalOnBatteryMah = totalOnBattery,
             totalOnChargerMah = onCharger,
             totalFgTimeMs = fgMs,
             totalBgTimeMs = bgMs,
+            totalWakelockMs = wlMs,
             fgMahPerHour = fgRate,
             backgroundSharePercent = bgShare,
             wifiSharePercent = wifiPct,

@@ -156,4 +156,36 @@
         <item quantity="one">%1$d Tag erfasst</item>
         <item quantity="other">%1$d Tage erfasst</item>
     </plurals>
+
+    <!-- Diagnostics & Upgraded UI -->
+    <string name="diag_section_title">Diagnose &amp; Debug-Log</string>
+    <string name="diag_run_snapshot">Snapshot jetzt ausführen</string>
+    <string name="diag_test_shizuku">Shizuku-Diagnose testen</string>
+    <string name="diag_copy_log">Log kopieren</string>
+    <string name="diag_export_log">Als .txt exportieren</string>
+    <string name="diag_clear_log">Leeren</string>
+    <string name="diag_log_empty">Noch keine Diagnose-Einträge. Tippe auf „Snapshot jetzt ausführen“ oder „Shizuku-Diagnose testen“.</string>
+    <string name="diag_log_copied">Diagnose-Log in Zwischenablage kopiert</string>
+    <string name="diag_log_exported">Diagnose-Log exportiert</string>
+    <string name="diag_banner_usage_title">Nutzungszugriff fehlt</string>
+    <string name="diag_banner_usage_desc">Gib den Nutzungszugriff frei, damit der Standard-API-Fallback App-Zeiten erfassen kann.</string>
+    <string name="diag_banner_fallback_title">Läuft im Fallback-Modus</string>
+    <string name="diag_banner_fallback_desc">Shizuku-Fallback-Grund: %1$s</string>
+    <string name="badge_normal_range">Im Normalbereich</string>
+    <string name="metric_live_trend">Live-Trend: %1$s</string>
+    <string name="metric_current">Strom</string>
+    <string name="metric_power">Leistung</string>
+    <string name="metric_voltage">Spannung</string>
+    <string name="metric_wakelocks">Wakelocks</string>
+    <string name="metric_fg_time">Vordergrundzeit</string>
+    <string name="metric_bg_time">Hintergrundzeit</string>
+    <string name="detail_since_install">Seit Erfassungsbeginn</string>
+    <string name="detail_total_label">Gesamt</string>
+    <string name="detail_active_label">Aktiv-Verbrauch</string>
+    <string name="detail_bg_label">Hintergrund</string>
+    <string name="action_standby_restrict_short">Standby einschränken</string>
+    <string name="action_stop_app_short">App stoppen</string>
+    <string name="health_live_telemetry">Live-Akkusensoren</string>
+    <string name="health_status_charging">Lädt</string>
+    <string name="health_status_discharging">Entlädt</string>
 </resources>

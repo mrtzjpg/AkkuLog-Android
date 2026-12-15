@@ -168,4 +168,36 @@
         <item quantity="one">%1$d day tracked</item>
         <item quantity="other">%1$d days tracked</item>
     </plurals>
+
+    <!-- Diagnostics & Upgraded UI -->
+    <string name="diag_section_title">Diagnostics &amp; Debug Log</string>
+    <string name="diag_run_snapshot">Run snapshot now</string>
+    <string name="diag_test_shizuku">Test Shizuku diagnostics</string>
+    <string name="diag_copy_log">Copy log</string>
+    <string name="diag_export_log">Export .txt</string>
+    <string name="diag_clear_log">Clear</string>
+    <string name="diag_log_empty">No diagnostic log entries yet. Tap "Run snapshot now" or "Test Shizuku diagnostics".</string>
+    <string name="diag_log_copied">Diagnostic log copied to clipboard</string>
+    <string name="diag_log_exported">Diagnostic log exported</string>
+    <string name="diag_banner_usage_title">Usage Access permission missing</string>
+    <string name="diag_banner_usage_desc">Grant Usage Access so Standard API fallback can record foreground app screen time.</string>
+    <string name="diag_banner_fallback_title">Running in fallback mode</string>
+    <string name="diag_banner_fallback_desc">Shizuku fallback reason: %1$s</string>
+    <string name="badge_normal_range">Normal range</string>
+    <string name="metric_live_trend">Live trend: %1$s</string>
+    <string name="metric_current">Current</string>
+    <string name="metric_power">Power</string>
+    <string name="metric_voltage">Voltage</string>
+    <string name="metric_wakelocks">Wakelocks</string>
+    <string name="metric_fg_time">Foreground time</string>
+    <string name="metric_bg_time">Background time</string>
+    <string name="detail_since_install">Since tracking started</string>
+    <string name="detail_total_label">Total</string>
+    <string name="detail_active_label">Active rate</string>
+    <string name="detail_bg_label">Background</string>
+    <string name="action_standby_restrict_short">Standby restrict</string>
+    <string name="action_stop_app_short">Stop app</string>
+    <string name="health_live_telemetry">Live battery sensors</string>
+    <string name="health_status_charging">Charging</string>
+    <string name="health_status_discharging">Discharging</string>
 </resources>

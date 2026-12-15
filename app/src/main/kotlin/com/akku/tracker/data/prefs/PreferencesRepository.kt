@@ -92,6 +92,19 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun getActiveChargeStartCounterUah(): Long =
+        context.akkuDataStore.data.first()[KEY_ACTIVE_CHARGE_START_UAH] ?: 0L
+
+    suspend fun setActiveChargeStartCounterUah(uah: Long) {
+        context.akkuDataStore.edit { prefs ->
+            if (uah > 0L) {
+                prefs[KEY_ACTIVE_CHARGE_START_UAH] = uah
+            } else {
+                prefs.remove(KEY_ACTIVE_CHARGE_START_UAH)
+            }
+        }
+    }
+
     suspend fun setProviderMode(mode: ProviderMode) {
         context.akkuDataStore.edit { it[KEY_PROVIDER_MODE] = mode.name }
     }
@@ -174,5 +187,6 @@ class PreferencesRepository(private val context: Context) {
         private val KEY_LAST_FALLBACK_REASON = stringPreferencesKey("last_fallback_reason")
         private val KEY_ETA_CACHE = stringPreferencesKey("eta_snapshot_cache")
         private val KEY_POWER_PROFILES = stringPreferencesKey("power_profiles")
+        private val KEY_ACTIVE_CHARGE_START_UAH = longPreferencesKey("active_charge_start_uah")
     }
 }

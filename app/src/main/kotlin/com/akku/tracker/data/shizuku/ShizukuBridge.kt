@@ -6,8 +6,9 @@ import android.content.ServiceConnection
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.IBinder
-import android.util.Log
+import android.os.ParcelFileDescriptor
 import com.akku.tracker.BuildConfig
+import com.akku.tracker.data.log.AppLogger
 import com.akku.tracker.shizuku.IShellUserService
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -21,6 +22,7 @@ import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import rikka.shizuku.Shizuku
 import rikka.shizuku.ShizukuProvider
+import java.io.ByteArrayOutputStream
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.coroutines.resume
 
@@ -31,6 +33,20 @@ enum class ShizukuAvailability {
     READY
 }
 
+data class ShizukuDiagnostics(
+    val availability: ShizukuAvailability,
+    val packageInstalled: Boolean,
+    val managerVersion: String?,
+    val pingBinder: Boolean,
+    val serverVersion: Int?,
+    val serverUid: Int?,
+    val permissionGranted: Boolean,
+    val idCommandOutput: String?,
+    val batteryStatsLines: Int?,
+    val batteryStatsBytes: Int?,
+    val lastError: String?
+)
+
 class ShizukuBridge(private val context: Context) {
 
     private val mutex = Mutex()
@@ -39,18 +55,21 @@ class ShizukuBridge(private val context: Context) {
     private val _availabilityFlow = MutableStateFlow(ShizukuAvailability.NOT_RUNNING)
     val availabilityFlow: StateFlow<ShizukuAvailability> = _availabilityFlow.asStateFlow()
 
+    @Volatile
+    private var lastDiagnosticError: String? = null
+
     private val binderReceivedListener = Shizuku.OnBinderReceivedListener {
-        Log.d(TAG, "onBinderReceived callback triggered")
+        AppLogger.i(TAG, "onBinderReceived callback triggered")
         refreshAvailabilitySync()
     }
 
     private val binderDeadListener = Shizuku.OnBinderDeadListener {
-        Log.w(TAG, "onBinderDead callback triggered")
+        AppLogger.w(TAG, "onBinderDead callback triggered")
         refreshAvailabilitySync()
     }
 
     private val permissionResultListener = Shizuku.OnRequestPermissionResultListener { requestCode, grantResult ->
-        Log.d(TAG, "onRequestPermissionResult code=$requestCode grantResult=$grantResult")
+        AppLogger.i(TAG, "onRequestPermissionResult code=$requestCode grantResult=$grantResult")
         refreshAvailabilitySync()
     }
 
@@ -63,30 +82,39 @@ class ShizukuBridge(private val context: Context) {
             Shizuku.addBinderReceivedListenerSticky(binderReceivedListener)
             Shizuku.addBinderDeadListener(binderDeadListener)
             Shizuku.addRequestPermissionResultListener(permissionResultListener)
-            Log.d(TAG, "Shizuku sticky binder/dead/permission listeners registered")
+            AppLogger.d(TAG, "Shizuku sticky binder/dead/permission listeners registered")
         }.onFailure { err ->
-            Log.w(TAG, "Failed to register Shizuku listeners", err)
+            lastDiagnosticError = "${err.javaClass.simpleName}: ${err.message}"
+            AppLogger.w(TAG, "Failed to register Shizuku listeners", err)
         }
         refreshAvailabilitySync()
     }
 
-    fun isShizukuPackageInstalled(): Boolean {
+    fun getShizukuManagerVersion(): String? {
         return try {
             val pm = context.packageManager
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val info = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 pm.getPackageInfo(SHIZUKU_PACKAGE, PackageManager.PackageInfoFlags.of(0L))
             } else {
                 @Suppress("DEPRECATION")
                 pm.getPackageInfo(SHIZUKU_PACKAGE, 0)
             }
-            true
+            val code = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                info.longVersionCode
+            } else {
+                @Suppress("DEPRECATION")
+                info.versionCode.toLong()
+            }
+            "${info.versionName ?: "?"} ($code)"
         } catch (_: PackageManager.NameNotFoundException) {
-            false
+            null
         } catch (t: Throwable) {
-            Log.w(TAG, "Error checking Shizuku package installation", t)
-            false
+            AppLogger.w(TAG, "Error querying Shizuku manager package", t)
+            null
         }
     }
+
+    fun isShizukuPackageInstalled(): Boolean = getShizukuManagerVersion() != null
 
     fun refreshAvailabilitySync(): ShizukuAvailability {
         val state = evaluateCurrentState()
@@ -99,8 +127,9 @@ class ShizukuBridge(private val context: Context) {
     suspend fun awaitAvailability(timeoutMs: Long = BINDER_WAIT_TIMEOUT_MS): ShizukuAvailability {
         initialize()
 
-        if (!isShizukuPackageInstalled()) {
-            Log.d(TAG, "Shizuku package $SHIZUKU_PACKAGE not installed -> NOT_INSTALLED")
+        val managerVer = getShizukuManagerVersion()
+        if (managerVer == null) {
+            AppLogger.w(TAG, "Package $SHIZUKU_PACKAGE not found -> NOT_INSTALLED")
             _availabilityFlow.value = ShizukuAvailability.NOT_INSTALLED
             return ShizukuAvailability.NOT_INSTALLED
         }
@@ -111,11 +140,10 @@ class ShizukuBridge(private val context: Context) {
             return immediate
         }
 
-        // Request binder explicitly for processes where provider initialization lagged behind
         runCatching {
             ShizukuProvider.requestBinderForNonProviderProcess(context)
         }.onFailure { err ->
-            Log.d(TAG, "requestBinderForNonProviderProcess note: ${err.message}")
+            AppLogger.d(TAG, "requestBinderForNonProviderProcess note: ${err.message}")
         }
 
         val received = withTimeoutOrNull(timeoutMs) {
@@ -139,7 +167,8 @@ class ShizukuBridge(private val context: Context) {
                         if (cont.isActive) cont.resume(true)
                     }
                 }.onFailure { err ->
-                    Log.w(TAG, "Failed adding temporary binder listener", err)
+                    lastDiagnosticError = "${err.javaClass.simpleName}: ${err.message}"
+                    AppLogger.w(TAG, "Failed adding temporary binder listener", err)
                     if (completed.compareAndSet(false, true) && cont.isActive) {
                         cont.resume(false)
                     }
@@ -148,7 +177,7 @@ class ShizukuBridge(private val context: Context) {
         } ?: false
 
         val finalState = evaluateCurrentState()
-        Log.d(TAG, "awaitAvailability finished (received=$received) -> $finalState")
+        AppLogger.i(TAG, "awaitAvailability(manager=$managerVer, received=$received) -> $finalState")
         _availabilityFlow.value = finalState
         return finalState
     }
@@ -160,22 +189,27 @@ class ShizukuBridge(private val context: Context) {
         return try {
             val alive = Shizuku.pingBinder()
             if (!alive) {
-                Log.d(TAG, "pingBinder() == false -> NOT_RUNNING")
+                AppLogger.d(TAG, "evaluateCurrentState: pingBinder() == false -> NOT_RUNNING")
                 ShizukuAvailability.NOT_RUNNING
             } else if (Shizuku.isPreV11()) {
-                Log.w(TAG, "Shizuku server is pre-v11 (unsupported) -> NOT_RUNNING")
+                AppLogger.w(TAG, "evaluateCurrentState: pre-v11 server unsupported -> NOT_RUNNING")
                 ShizukuAvailability.NOT_RUNNING
             } else {
                 val perm = Shizuku.checkSelfPermission()
+                val version = runCatching { Shizuku.getVersion() }.getOrNull()
+                val uid = runCatching { Shizuku.getUid() }.getOrNull()
                 if (perm == PackageManager.PERMISSION_GRANTED) {
+                    lastDiagnosticError = null
+                    AppLogger.d(TAG, "evaluateCurrentState: READY (api=$version, uid=$uid)")
                     ShizukuAvailability.READY
                 } else {
-                    Log.d(TAG, "Shizuku binder alive, permission=$perm -> PERMISSION_REQUIRED")
+                    AppLogger.i(TAG, "evaluateCurrentState: PERMISSION_REQUIRED (api=$version, uid=$uid, perm=$perm)")
                     ShizukuAvailability.PERMISSION_REQUIRED
                 }
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "Exception during evaluateCurrentState()", t)
+            lastDiagnosticError = "${t.javaClass.simpleName}: ${t.message}"
+            AppLogger.e(TAG, "Exception during evaluateCurrentState()", t)
             ShizukuAvailability.NOT_RUNNING
         }
     }
@@ -185,28 +219,86 @@ class ShizukuBridge(private val context: Context) {
         try {
             if (!isShizukuPackageInstalled()) {
                 _availabilityFlow.value = ShizukuAvailability.NOT_INSTALLED
+                AppLogger.w(TAG, "requestPermission aborted: Shizuku not installed")
                 return
             }
             if (Shizuku.pingBinder() && !Shizuku.isPreV11()) {
                 val perm = Shizuku.checkSelfPermission()
                 if (perm != PackageManager.PERMISSION_GRANTED) {
-                    Log.d(TAG, "Requesting Shizuku permission (code=$requestCode)")
+                    AppLogger.i(TAG, "Requesting Shizuku permission (code=$requestCode)")
                     Shizuku.requestPermission(requestCode)
                 } else {
                     _availabilityFlow.value = ShizukuAvailability.READY
                 }
             } else {
-                Log.w(TAG, "Cannot request permission: pingBinder=${Shizuku.pingBinder()}")
+                AppLogger.w(TAG, "Cannot request permission: pingBinder=${Shizuku.pingBinder()}")
             }
         } catch (t: Throwable) {
-            Log.w(TAG, "Error requesting Shizuku permission", t)
+            lastDiagnosticError = "${t.javaClass.simpleName}: ${t.message}"
+            AppLogger.e(TAG, "Error requesting Shizuku permission", t)
         }
+    }
+
+    suspend fun runDiagnostics(): ShizukuDiagnostics = withContext(Dispatchers.IO) {
+        AppLogger.i(TAG, "=== Starting Shizuku Diagnostics (SDK=${Build.VERSION.SDK_INT}) ===")
+        val managerVer = getShizukuManagerVersion()
+        val availability = awaitAvailability(BINDER_WAIT_TIMEOUT_MS)
+        val ping = runCatching { Shizuku.pingBinder() }.getOrDefault(false)
+        val serverVersion = if (ping) runCatching { Shizuku.getVersion() }.getOrNull() else null
+        val serverUid = if (ping) runCatching { Shizuku.getUid() }.getOrNull() else null
+        val permGranted = if (ping) {
+            runCatching { Shizuku.checkSelfPermission() == PackageManager.PERMISSION_GRANTED }.getOrDefault(false)
+        } else {
+            false
+        }
+
+        var idOutput: String? = null
+        var statsLines: Int? = null
+        var statsBytes: Int? = null
+        var error: String? = lastDiagnosticError
+
+        if (availability == ShizukuAvailability.READY) {
+            val idRes = runCommand("id")
+            idRes.onSuccess {
+                idOutput = it.trim()
+                AppLogger.i(TAG, "Diagnostics `id` -> $idOutput")
+            }.onFailure { err ->
+                error = err.message
+                AppLogger.e(TAG, "Diagnostics `id` failed", err)
+            }
+
+            val statsRes = runCommand("dumpsys", "batterystats", "--checkin")
+            statsRes.onSuccess { raw ->
+                statsBytes = raw.toByteArray(Charsets.UTF_8).size
+                statsLines = raw.lineSequence().count { it.isNotBlank() }
+                AppLogger.i(TAG, "Diagnostics `dumpsys batterystats --checkin` -> $statsLines lines, $statsBytes bytes")
+            }.onFailure { err ->
+                error = err.message
+                AppLogger.e(TAG, "Diagnostics `dumpsys batterystats --checkin` failed", err)
+            }
+        } else {
+            AppLogger.w(TAG, "Diagnostics skipped shell commands because state=$availability (ping=$ping, perm=$permGranted)")
+        }
+
+        ShizukuDiagnostics(
+            availability = availability,
+            packageInstalled = managerVer != null,
+            managerVersion = managerVer,
+            pingBinder = ping,
+            serverVersion = serverVersion,
+            serverUid = serverUid,
+            permissionGranted = permGranted,
+            idCommandOutput = idOutput,
+            batteryStatsLines = statsLines,
+            batteryStatsBytes = statsBytes,
+            lastError = error
+        )
     }
 
     suspend fun runCommand(vararg args: String): Result<String> = withContext(Dispatchers.IO) {
         val availability = awaitAvailability(BINDER_WAIT_TIMEOUT_MS)
         if (availability != ShizukuAvailability.READY) {
-            Log.w(TAG, "runCommand(${args.joinToString(" ")}) aborted: state=$availability")
+            AppLogger.w(TAG, "runCommand(${args.joinToString(" ")}) aborted: state=$availability")
             return@withContext Result.failure(IllegalStateException("Shizuku unavailable: $availability"))
         }
 
@@ -217,7 +309,7 @@ class ShizukuBridge(private val context: Context) {
                 .daemon(false)
                 .processNameSuffix("shizuku_shell")
                 .debuggable(BuildConfig.DEBUG)
-                .version(1)
+                .version(2)
 
             val deferred = CompletableDeferred<IShellUserService?>()
             val connection = object : ServiceConnection {
@@ -234,19 +326,22 @@ class ShizukuBridge(private val context: Context) {
                 Shizuku.bindUserService(serviceArgs, connection)
                 val proxy = withTimeoutOrNull(BIND_TIMEOUT_MS) { deferred.await() }
                     ?: run {
-                        Log.w(TAG, "Timed out binding Shizuku UserService for ${args.firstOrNull()}")
+                        lastDiagnosticError = "Timed out binding Shizuku UserService"
+                        AppLogger.e(TAG, "Timed out binding Shizuku UserService for ${args.joinToString(" ")}")
                         return@withLock Result.failure(IllegalStateException("Timed out binding Shizuku UserService"))
                     }
 
-                val output = proxy.execute(args)
+                val output = readOutputFromService(proxy, args)
                 if (output.startsWith("ERR:")) {
-                    Log.w(TAG, "Shizuku command failed: $output")
-                    Result.failure(IllegalStateException(output))
+                    lastDiagnosticError = output.trim()
+                    AppLogger.e(TAG, "Shizuku command failed: ${output.trim()}")
+                    Result.failure(IllegalStateException(output.trim()))
                 } else {
                     Result.success(output)
                 }
             } catch (t: Throwable) {
-                Log.w(TAG, "Exception executing Shizuku command ${args.joinToString(" ")}", t)
+                lastDiagnosticError = "${t.javaClass.simpleName}: ${t.message}"
+                AppLogger.e(TAG, "Exception executing Shizuku command ${args.joinToString(" ")}", t)
                 Result.failure(t)
             } finally {
                 runCatching { Shizuku.unbindUserService(serviceArgs, connection, true) }
@@ -254,11 +349,29 @@ class ShizukuBridge(private val context: Context) {
         }
     }
 
+    private fun readOutputFromService(proxy: IShellUserService, args: Array<out String>): String {
+        val pfd: ParcelFileDescriptor? = runCatching { proxy.executeToPipe(args) }.getOrNull()
+        if (pfd != null) {
+            ParcelFileDescriptor.AutoCloseInputStream(pfd).use { input ->
+                val baos = ByteArrayOutputStream(32 * 1024)
+                val buf = ByteArray(16 * 1024)
+                while (true) {
+                    val n = input.read(buf)
+                    if (n <= 0) break
+                    baos.write(buf, 0, n)
+                }
+                return baos.toString(Charsets.UTF_8.name())
+            }
+        }
+        AppLogger.w(TAG, "executeToPipe returned null; falling back to direct Binder execute()")
+        return proxy.execute(args)
+    }
+
     companion object {
         private const val TAG = "AkkuShizuku"
         const val SHIZUKU_PACKAGE = "moe.shizuku.privileged.api"
         const val REQUEST_CODE_SHIZUKU = 4102
-        const val BINDER_WAIT_TIMEOUT_MS = 2_000L
+        const val BINDER_WAIT_TIMEOUT_MS = 2_500L
         private const val BIND_TIMEOUT_MS = 6_000L
     }
 }

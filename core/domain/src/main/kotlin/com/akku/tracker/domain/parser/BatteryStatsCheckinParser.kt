@@ -38,23 +38,23 @@ class BatteryStatsCheckinParser {
             val cols = line.split(',')
             if (cols.size < 4) return@forEach
 
-            val uid = cols[1].toIntOrNull() ?: return@forEach
-            val mode = cols[2]
-            val section = cols[3]
+            val uid = cols[1].cleanToken().toIntOrNull() ?: return@forEach
+            val mode = cols[2].cleanToken()
+            val section = cols[3].cleanToken()
 
             when (section) {
                 "uid" -> {
-                    val targetUid = cols.getOrNull(4)?.toIntOrNull() ?: uid
-                    val pkg = cols.getOrNull(5)?.trim().takeUnless { it.isNullOrEmpty() }
-                        ?: cols.getOrNull(4)?.trim().orEmpty()
+                    val targetUid = cols.getOrNull(4)?.cleanToken()?.toIntOrNull() ?: uid
+                    val pkg = cols.getOrNull(5)?.cleanToken().takeUnless { it.isNullOrEmpty() }
+                        ?: cols.getOrNull(4)?.cleanToken().orEmpty()
                     if (targetUid >= 10000 && pkg.isNotEmpty() && pkg.contains('.')) {
                         uidToPackages.getOrPut(targetUid) { linkedSetOf() }.add(pkg)
                     }
                 }
 
                 "pwi" -> {
-                    val itemLabel = cols.getOrNull(4)?.trim().orEmpty()
-                    val mah = cols.getOrNull(5)?.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                    val itemLabel = cols.getOrNull(4)?.cleanToken().orEmpty()
+                    val mah = cols.getOrNull(5)?.cleanToken()?.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
                     if (itemLabel == "scrn") {
                         if (mode == "l" || screenHardwareMah == 0.0) {
                             screenHardwareMah = mah
@@ -66,7 +66,7 @@ class BatteryStatsCheckinParser {
                 }
 
                 "fg" -> {
-                    val fgMs = cols.getOrNull(4)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                    val fgMs = cols.getOrNull(4)?.cleanToken()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                     if (uid >= 10000) {
                         val acc = accByUidMode.getOrPut(UidModeKey(uid, mode)) { UidAccumulator() }
                         acc.fgMs += fgMs
@@ -76,9 +76,9 @@ class BatteryStatsCheckinParser {
                 "st" -> {
                     // st,<topMs>,<fgSvcMs>,<fgMs>,<bgMs>,<cachedMs>...
                     if (uid >= 10000) {
-                        val topMs = cols.getOrNull(4)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
-                        val fgMs = cols.getOrNull(6)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
-                        val bgMs = cols.getOrNull(7)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        val topMs = cols.getOrNull(4)?.cleanToken()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        val fgMs = cols.getOrNull(6)?.cleanToken()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        val bgMs = cols.getOrNull(7)?.cleanToken()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                         val acc = accByUidMode.getOrPut(UidModeKey(uid, mode)) { UidAccumulator() }
                         if (acc.fgMs == 0L) {
                             acc.fgMs += maxOf(topMs, fgMs)
@@ -90,8 +90,8 @@ class BatteryStatsCheckinParser {
                 "wl" -> {
                     // wl,<name>,<fullTime>,<fullCount>,<partialTime>,<partialCount>,...
                     if (uid >= 10000) {
-                        val fullMs = cols.getOrNull(5)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
-                        val partialMs = cols.getOrNull(7)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        val fullMs = cols.getOrNull(5)?.cleanToken()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        val partialMs = cols.getOrNull(7)?.cleanToken()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                         val acc = accByUidMode.getOrPut(UidModeKey(uid, mode)) { UidAccumulator() }
                         acc.wakelockMs += (fullMs + partialMs)
                     }
@@ -100,11 +100,11 @@ class BatteryStatsCheckinParser {
                 "nt" -> {
                     // nt,<mobRx>,<mobTx>,<wifiRx>,<wifiTx>,<mobPktRx>,<mobPktTx>,<wifiPktRx>,<wifiPktTx>,<mobActiveMs>,...
                     if (uid >= 10000) {
-                        val mobBytes = (cols.getOrNull(4)?.toLongOrNull() ?: 0L) +
-                            (cols.getOrNull(5)?.toLongOrNull() ?: 0L)
-                        val wifiBytes = (cols.getOrNull(6)?.toLongOrNull() ?: 0L) +
-                            (cols.getOrNull(7)?.toLongOrNull() ?: 0L)
-                        val mobActiveMs = cols.getOrNull(12)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        val mobBytes = (cols.getOrNull(4)?.cleanToken()?.toLongOrNull() ?: 0L) +
+                            (cols.getOrNull(5)?.cleanToken()?.toLongOrNull() ?: 0L)
+                        val wifiBytes = (cols.getOrNull(6)?.cleanToken()?.toLongOrNull() ?: 0L) +
+                            (cols.getOrNull(7)?.cleanToken()?.toLongOrNull() ?: 0L)
+                        val mobActiveMs = cols.getOrNull(12)?.cleanToken()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                         val acc = accByUidMode.getOrPut(UidModeKey(uid, mode)) { UidAccumulator() }
                         acc.mobileBytes += mobBytes.coerceAtLeast(0L)
                         acc.wifiBytes += wifiBytes.coerceAtLeast(0L)
@@ -115,9 +115,9 @@ class BatteryStatsCheckinParser {
                 "bt" -> {
                     // bt,<startCount>,<battRealtimeMs>,<battUptimeMs>,<totalRealtimeMs>,<totalUptimeMs>,...,<screenOnMs>
                     if (mode == "l" || batteryRealtimeMs == 0L) {
-                        val battRt = cols.getOrNull(5)?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        val battRt = cols.getOrNull(5)?.cleanToken()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                         if (battRt > 0L) batteryRealtimeMs = battRt
-                        val scrOn = cols.lastOrNull()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
+                        val scrOn = cols.lastOrNull()?.cleanToken()?.toLongOrNull()?.coerceAtLeast(0L) ?: 0L
                         if (scrOn > 0L) screenOnMs = scrOn
                     }
                 }
@@ -125,8 +125,8 @@ class BatteryStatsCheckinParser {
                 "dc" -> {
                     // dc,<screenOffDischarge>,<screenOnDischarge>,<screenDozeDischarge>,...
                     if (mode == "l" || totalDischargedMah == 0.0) {
-                        val offDis = cols.getOrNull(4)?.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
-                        val onDis = cols.getOrNull(5)?.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                        val offDis = cols.getOrNull(4)?.cleanToken()?.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
+                        val onDis = cols.getOrNull(5)?.cleanToken()?.toDoubleOrNull()?.coerceAtLeast(0.0) ?: 0.0
                         if (offDis + onDis > 0.0) {
                             totalDischargedMah = offDis + onDis
                         }
@@ -145,6 +145,8 @@ class BatteryStatsCheckinParser {
             totalDischargedMah = totalDischargedMah
         )
     }
+
+    private fun String.cleanToken(): String = trim().removeSurrounding(""")
 
     private fun buildAppSamples(
         uidToPackages: Map<Int, Set<String>>,
@@ -191,7 +193,6 @@ class BatteryStatsCheckinParser {
 
     private fun computeFgEnergyRatio(acc: UidAccumulator): Double {
         val fgWeight = acc.fgMs.toDouble()
-        // Background activity + partial wakelocks usually draw less per ms than active foreground rendering
         val bgWeight = (acc.bgMs * 0.35) + (acc.wakelockMs * 0.50)
         val totalWeight = fgWeight + bgWeight
         if (totalWeight <= 0.0) {

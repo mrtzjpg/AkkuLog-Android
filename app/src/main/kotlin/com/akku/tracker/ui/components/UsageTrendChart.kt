@@ -20,7 +20,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -44,12 +49,50 @@ fun UsageTrendChart(
     title: String,
     unitLabel: String,
     points: List<ChartBarPoint>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    showTrendLine: Boolean = true,
+    embedded: Boolean = false
 ) {
-    val barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.72f)
-    val secondaryBarColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.55f)
-    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.55f)
-    val axisColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+    val content: @Composable () -> Unit = {
+        UsageTrendChartContent(
+            title = title,
+            unitLabel = unitLabel,
+            points = points,
+            showTrendLine = showTrendLine
+        )
+    }
+
+    if (embedded) {
+        Column(modifier = modifier.fillMaxWidth()) {
+            content()
+        }
+    } else {
+        Surface(
+            modifier = modifier.fillMaxWidth(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(modifier = Modifier.padding(20.dp)) {
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+private fun UsageTrendChartContent(
+    title: String,
+    unitLabel: String,
+    points: List<ChartBarPoint>,
+    showTrendLine: Boolean
+) {
+    val barColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.36f)
+    val secondaryBarColor = MaterialTheme.colorScheme.tertiary.copy(alpha = 0.45f)
+    val lineColor = MaterialTheme.colorScheme.primary
+    val areaTopColor = MaterialTheme.colorScheme.primary.copy(alpha = 0.22f)
+    val gridColor = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.48f)
+    val axisColor = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f)
+    val dotCenterColor = MaterialTheme.colorScheme.surfaceContainerLow
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val reducedMotion = LocalReducedMotion.current
     val animProgress by animateFloatAsState(
@@ -62,150 +105,182 @@ fun UsageTrendChart(
     val maxVal = points.maxOfOrNull { it.primaryValue + it.secondaryValue }?.coerceAtLeast(1.0) ?: 1.0
     val midVal = maxVal / 2.0
 
-    Surface(
-        modifier = modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Column(
-            modifier = Modifier.padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (title.isNotEmpty()) {
             Text(
                 text = title,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
+        }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Canvas(
+                modifier = Modifier
+                    .weight(1f)
+                    .height(152.dp)
+                    .semantics { contentDescription = title }
             ) {
-                Canvas(
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(148.dp)
-                        .semantics { contentDescription = title }
-                ) {
-                    val plotHeight = size.height - 8f
-                    val gridLevels = listOf(0.08f, 0.54f, 1.0f)
-                    gridLevels.forEachIndexed { idx, frac ->
-                        val y = plotHeight * frac
-                        drawLine(
-                            color = if (idx == 2) axisColor else gridColor,
-                            start = Offset(0f, y),
-                            end = Offset(size.width, y),
-                            strokeWidth = if (idx == 2) 2f else 1.2f
+                val plotHeight = size.height - 8f
+                val gridLevels = listOf(0.08f, 0.54f, 1.0f)
+                gridLevels.forEachIndexed { idx, frac ->
+                    val y = plotHeight * frac
+                    drawLine(
+                        color = if (idx == 2) axisColor else gridColor,
+                        start = Offset(0f, y),
+                        end = Offset(size.width, y),
+                        strokeWidth = if (idx == 2) 1.8f else 1.1f
+                    )
+                }
+
+                if (points.isEmpty()) return@Canvas
+
+                val slotWidth = size.width / points.size.coerceAtLeast(1)
+                val gap = (slotWidth * 0.22f).coerceIn(4f, 12f)
+                val barWidth = (slotWidth - gap).coerceAtLeast(6f)
+                val cornerRadiusPx = 10f
+                val lineCenters = ArrayList<Offset>(points.size)
+
+                points.forEachIndexed { idx, point ->
+                    val drawIndex = if (isRtl) points.lastIndex - idx else idx
+                    val left = drawIndex * slotWidth + gap / 2f
+                    val centerX = left + barWidth / 2f
+
+                    val primaryRatio = ((point.primaryValue / maxVal).toFloat() * effectiveProgress).coerceIn(0f, 0.90f)
+                    val secondaryRatio = ((point.secondaryValue / maxVal).toFloat() * effectiveProgress).coerceIn(0f, 0.90f - primaryRatio)
+                    val totalHeight = plotHeight * (primaryRatio + secondaryRatio)
+                    val primaryHeight = plotHeight * primaryRatio
+                    val topY = plotHeight - totalHeight
+
+                    lineCenters.add(Offset(centerX, topY.coerceIn(6f, plotHeight)))
+
+                    if (totalHeight > 2f) {
+                        val r = minOf(cornerRadiusPx, totalHeight / 2f, barWidth / 2f)
+                        val barPath = Path().apply {
+                            moveTo(left, plotHeight)
+                            lineTo(left, topY + r)
+                            quadraticTo(left, topY, left + r, topY)
+                            lineTo(left + barWidth - r, topY)
+                            quadraticTo(left + barWidth, topY, left + barWidth, topY + r)
+                            lineTo(left + barWidth, plotHeight)
+                            close()
+                        }
+                        drawPath(
+                            path = barPath,
+                            color = if (secondaryRatio > 0f) secondaryBarColor else barColor
                         )
-                    }
 
-                    if (points.isEmpty()) return@Canvas
-
-                    val slotWidth = size.width / points.size.coerceAtLeast(1)
-                    val gap = (slotWidth * 0.14f).coerceIn(3f, 8f)
-                    val barWidth = (slotWidth - gap).coerceAtLeast(6f)
-                    val cornerRadiusPx = 10f
-
-                    points.forEachIndexed { idx, point ->
-                        val drawIndex = if (isRtl) points.lastIndex - idx else idx
-                        val left = drawIndex * slotWidth + gap / 2f
-
-                        // Small tick mark on baseline
-                        drawLine(
-                            color = axisColor,
-                            start = Offset(left + barWidth / 2f, plotHeight),
-                            end = Offset(left + barWidth / 2f, plotHeight + 6f),
-                            strokeWidth = 1.5f
-                        )
-
-                        val primaryRatio = ((point.primaryValue / maxVal).toFloat() * effectiveProgress).coerceIn(0f, 0.92f)
-                        val secondaryRatio = ((point.secondaryValue / maxVal).toFloat() * effectiveProgress).coerceIn(0f, 0.92f - primaryRatio)
-                        val totalHeight = plotHeight * (primaryRatio + secondaryRatio)
-                        val primaryHeight = plotHeight * primaryRatio
-
-                        if (totalHeight > 2f) {
-                            val topY = plotHeight - totalHeight
-                            val r = minOf(cornerRadiusPx, totalHeight / 2f, barWidth / 2f)
-                            val barPath = Path().apply {
-                                moveTo(left, plotHeight)
-                                lineTo(left, topY + r)
-                                quadraticTo(left, topY, left + r, topY)
-                                lineTo(left + barWidth - r, topY)
-                                quadraticTo(left + barWidth, topY, left + barWidth, topY + r)
-                                lineTo(left + barWidth, plotHeight)
-                                close()
-                            }
-                            drawPath(
-                                path = barPath,
-                                color = if (secondaryRatio > 0f) secondaryBarColor else barColor
+                        if (secondaryRatio > 0f && primaryHeight > 2f) {
+                            drawRoundRect(
+                                color = barColor,
+                                topLeft = Offset(left, plotHeight - primaryHeight),
+                                size = Size(barWidth, primaryHeight),
+                                cornerRadius = CornerRadius(3f, 3f)
                             )
-
-                            if (secondaryRatio > 0f && primaryHeight > 2f) {
-                                drawRoundRect(
-                                    color = barColor,
-                                    topLeft = Offset(left, plotHeight - primaryHeight),
-                                    size = Size(barWidth, primaryHeight),
-                                    cornerRadius = CornerRadius(2f, 2f)
-                                )
-                            }
                         }
                     }
                 }
 
-                Column(
-                    modifier = Modifier
-                        .height(148.dp)
-                        .width(64.dp),
-                    verticalArrangement = Arrangement.SpaceBetween,
-                    horizontalAlignment = Alignment.End
-                ) {
-                    Text(
-                        text = "${maxVal.toInt()} $unitLabel",
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End
+                if (showTrendLine && lineCenters.size >= 2) {
+                    val sortedPts = lineCenters.sortedBy { it.x }
+                    val linePath = Path().apply {
+                        moveTo(sortedPts.first().x, sortedPts.first().y)
+                        for (i in 0 until sortedPts.lastIndex) {
+                            val p0 = sortedPts[i]
+                            val p1 = sortedPts[i + 1]
+                            val midX = (p0.x + p1.x) / 2f
+                            cubicTo(midX, p0.y, midX, p1.y, p1.x, p1.y)
+                        }
+                    }
+
+                    val fillPath = Path().apply {
+                        addPath(linePath)
+                        lineTo(sortedPts.last().x, plotHeight)
+                        lineTo(sortedPts.first().x, plotHeight)
+                        close()
+                    }
+
+                    drawPath(
+                        path = fillPath,
+                        brush = Brush.verticalGradient(
+                            colors = listOf(areaTopColor, Color.Transparent),
+                            startY = 0f,
+                            endY = plotHeight
+                        )
                     )
-                    Text(
-                        text = "${midVal.toInt()} $unitLabel",
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End
+
+                    drawPath(
+                        path = linePath,
+                        color = lineColor,
+                        style = Stroke(
+                            width = 4.2f,
+                            cap = StrokeCap.Round,
+                            join = StrokeJoin.Round
+                        )
                     )
-                    Text(
-                        text = "0 $unitLabel",
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        textAlign = TextAlign.End
-                    )
+
+                    val lastPt = sortedPts.last()
+                    drawCircle(color = lineColor, radius = 7.5f, center = lastPt)
+                    drawCircle(color = dotCenterColor, radius = 3.5f, center = lastPt)
                 }
             }
 
-            if (points.isNotEmpty()) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(end = 72.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
+            Column(
+                modifier = Modifier
+                    .height(152.dp)
+                    .width(62.dp),
+                verticalArrangement = Arrangement.SpaceBetween,
+                horizontalAlignment = Alignment.End
+            ) {
+                Text(
+                    text = "${maxVal.toInt()} $unitLabel",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End
+                )
+                Text(
+                    text = "${midVal.toInt()} $unitLabel",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End
+                )
+                Text(
+                    text = "0 $unitLabel",
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.End
+                )
+            }
+        }
+
+        if (points.isNotEmpty()) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(end = 70.dp),
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Text(
+                    text = points.first().label,
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (points.size > 2) {
                     Text(
-                        text = points.first().label,
-                        style = MaterialTheme.typography.labelMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (points.size > 2) {
-                        Text(
-                            text = points[points.size / 2].label,
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    Text(
-                        text = points.last().label,
+                        text = points[points.size / 2].label,
                         style = MaterialTheme.typography.labelMedium.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
+                Text(
+                    text = points.last().label,
+                    style = MaterialTheme.typography.labelMedium.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
     }

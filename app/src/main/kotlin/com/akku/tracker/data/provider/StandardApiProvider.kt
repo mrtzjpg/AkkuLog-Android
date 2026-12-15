@@ -4,6 +4,7 @@ import android.app.AppOpsManager
 import android.app.usage.UsageStatsManager
 import android.content.Context
 import android.os.Process
+import com.akku.tracker.data.log.AppLogger
 import com.akku.tracker.domain.model.AppCategory
 import com.akku.tracker.domain.model.AppUsageSample
 import com.akku.tracker.domain.model.DataSource
@@ -14,8 +15,8 @@ import kotlin.math.abs
 
 /**
  * Fallback provider using standard Android APIs (UsageStatsManager + BatteryManager).
- * Estimates foreground mAh proportionally from battery discharge when not charging,
- * and marks all samples with [DataSource.STANDARD_API].
+ * Keeps cumulative daily rawFgMah monotonic even while plugged in so DeltaEngine does not
+ * falsely detect a counter reset; DeltaEngine separates on-battery vs. on-charger via isCharging.
  */
 class StandardApiProvider(
     private val context: Context,
@@ -40,17 +41,30 @@ class StandardApiProvider(
         val now = System.currentTimeMillis()
         val deviceSample = hardwareSampler.sample(designCapacityMah)
         val installedMeta = appsInspector.inspectAll()
+        val hasPerm = hasUsageAccessPermission()
 
-        val usageSamples = if (hasUsageAccessPermission()) {
+        val usageSamples = if (hasPerm) {
             queryTodayUsageSamples(now, deviceSample, installedMeta)
         } else {
+            AppLogger.w(TAG, "PACKAGE_USAGE_STATS not granted -> StandardApiProvider returned 0 app samples")
             emptyList()
         }
+
+        val effectiveFallback = when {
+            !hasPerm && fallbackReason == null -> "USAGE_ACCESS_REQUIRED"
+            !hasPerm -> "$fallbackReason · USAGE_ACCESS_REQUIRED"
+            else -> fallbackReason
+        }
+
+        AppLogger.i(
+            TAG,
+            "StandardApi capture: usageAccess=$hasPerm, apps=${usageSamples.size}, isCharging=${deviceSample.isCharging}, fallback=$effectiveFallback"
+        )
 
         return ProviderSnapshot(
             capturedAtMillis = now,
             source = DataSource.STANDARD_API,
-            fallbackReason = fallbackReason,
+            fallbackReason = effectiveFallback,
             deviceSample = deviceSample,
             appSamples = usageSamples
         )
@@ -73,13 +87,17 @@ class StandardApiProvider(
         }.timeInMillis
 
         val stats = usageStatsManager.queryAndAggregateUsageStats(startOfDay, nowMillis)
-        if (stats.isEmpty()) return emptyList()
+        if (stats.isEmpty()) {
+            AppLogger.w(TAG, "UsageStatsManager.queryAndAggregateUsageStats returned 0 entries for today")
+            return emptyList()
+        }
 
-        // While charging, Standard API never estimates discharge mAh as drain.
+        // Use a stable nominal current when charging so cumulative rawFgMah stays monotonic
+        // and DeltaEngine routes any incremental energy cleanly to chargingFgMah without fake resets.
         val currentMa = if (deviceSample.isCharging) {
-            0.0
+            NOMINAL_CHARGING_ACTIVE_MA
         } else {
-            (abs(deviceSample.currentMicroAmps) / 1000.0).coerceIn(120.0, 2200.0)
+            (abs(deviceSample.currentMicroAmps) / 1000.0).coerceIn(140.0, 1800.0)
         }
 
         val samples = mutableListOf<AppUsageSample>()
@@ -90,11 +108,7 @@ class StandardApiProvider(
             val meta = installedMeta[pkg]
             val category = meta?.category ?: AppCategory.UNDEFINED
             val categoryFactor = categoryPowerWeight(category)
-            val estimatedFgMah = if (deviceSample.isCharging) {
-                0.0
-            } else {
-                (fgMs / 3_600_000.0) * (currentMa * 0.55 + categoryFactor * 160.0)
-            }
+            val estimatedFgMah = (fgMs / 3_600_000.0) * (currentMa * 0.45 + categoryFactor * 165.0)
 
             val isWifi = deviceSample.networkType == NetworkType.WIFI
             val isMobile = deviceSample.networkType == NetworkType.MOBILE
@@ -127,5 +141,10 @@ class StandardApiProvider(
         AppCategory.IMAGE, AppCategory.SOCIAL -> 1.05
         AppCategory.AUDIO -> 0.70
         else -> 0.90
+    }
+
+    companion object {
+        private const val TAG = "StandardProvider"
+        private const val NOMINAL_CHARGING_ACTIVE_MA = 320.0
     }
 }

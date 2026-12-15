@@ -156,4 +156,35 @@
         <item quantity="one">%1$d दिन दर्ज</item>
         <item quantity="other">%1$d दिन दर्ज</item>
     </plurals>
+
+    <string name="diag_section_title">निदान और डीबग लॉग</string>
+    <string name="diag_run_snapshot">अभी स्नैपशॉट लें</string>
+    <string name="diag_test_shizuku">Shizuku जांचें</string>
+    <string name="diag_copy_log">कॉपी करें</string>
+    <string name="diag_export_log">.txt निर्यात</string>
+    <string name="diag_clear_log">साफ़ करें</string>
+    <string name="diag_log_empty">अभी कोई निदान लॉग नहीं है।</string>
+    <string name="diag_log_copied">लॉग कॉपी हो गया</string>
+    <string name="diag_log_exported">लॉग निर्यात हो गया</string>
+    <string name="diag_banner_usage_title">उपयोग एक्सेस अनुमति नहीं है</string>
+    <string name="diag_banner_usage_desc">स्टैंडर्ड API के लिए उपयोग एक्सेस अनुमति दें।</string>
+    <string name="diag_banner_fallback_title">फ़ॉलबैक मोड सक्रिय</string>
+    <string name="diag_banner_fallback_desc">Shizuku कारण: %1$s</string>
+    <string name="badge_normal_range">सामान्य सीमा</string>
+    <string name="metric_live_trend">लाइव ट्रेंड: %1$s</string>
+    <string name="metric_current">करंट</string>
+    <string name="metric_power">पावर</string>
+    <string name="metric_voltage">वोल्टेज</string>
+    <string name="metric_wakelocks">वेकलॉक्स</string>
+    <string name="metric_fg_time">फ़ोरग्राउंड समय</string>
+    <string name="metric_bg_time">बैकग्राउंड समय</string>
+    <string name="detail_since_install">ट्रैकिंग शुरू होने से</string>
+    <string name="detail_total_label">कुल</string>
+    <string name="detail_active_label">सक्रिय दर</string>
+    <string name="detail_bg_label">बैकग्राउंड</string>
+    <string name="action_standby_restrict_short">स्टैंडबाय सीमित करें</string>
+    <string name="action_stop_app_short">ऐप रोकें</string>
+    <string name="health_live_telemetry">लाइव बैटरी सेंसर</string>
+    <string name="health_status_charging">चार्जिंग</string>
+    <string name="health_status_discharging">डिस्चार्जिंग</string>
 </resources>

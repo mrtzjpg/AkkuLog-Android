@@ -1,18 +1,31 @@
 package com.akku.tracker.ui.screens.settings
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilledTonalButton
@@ -31,19 +44,32 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akku.tracker.R
+import com.akku.tracker.data.log.AppLogEntry
+import com.akku.tracker.data.log.LogLevel
 import com.akku.tracker.data.shizuku.ShizukuAvailability
+import com.akku.tracker.data.shizuku.ShizukuDiagnostics
 import com.akku.tracker.domain.model.ProviderMode
+import com.akku.tracker.ui.theme.AkkuTheme
 import com.akku.tracker.ui.theme.ExpressiveCardShape
+import com.akku.tracker.ui.theme.ListItemCardShape
 import com.akku.tracker.ui.theme.tabular
+import kotlinx.coroutines.launch
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 @Composable
 fun SettingsScreen(
@@ -52,7 +78,9 @@ fun SettingsScreen(
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
+    val copiedMsg = stringResource(R.string.diag_log_copied)
 
     val csvExporter = rememberLauncherForActivityResult(
         ActivityResultContracts.CreateDocument("text/csv")
@@ -66,6 +94,10 @@ fun SettingsScreen(
         ActivityResultContracts.OpenDocument()
     ) { uri -> uri?.let(viewModel::restoreBackupFromUri) }
 
+    val logExporter = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/plain")
+    ) { uri -> uri?.let(viewModel::exportLogToUri) }
+
     LaunchedEffect(state.statusMessage) {
         state.statusMessage?.let {
             snackbarHostState.showSnackbar(it)
@@ -73,6 +105,64 @@ fun SettingsScreen(
         }
     }
 
+    SettingsScreenContent(
+        state = state,
+        snackbarHostState = snackbarHostState,
+        onSetProviderMode = viewModel::setProviderMode,
+        onRequestShizukuPermission = viewModel::requestShizukuPermission,
+        onRefreshPermissions = viewModel::refreshPermissionsAndCapabilities,
+        onOpenUsageAccess = {
+            runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        },
+        onSetSnapshotInterval = viewModel::setSnapshotInterval,
+        onSetLiveChargingNotification = viewModel::setLiveChargingNotification,
+        onSetAnomalyAlerts = viewModel::setAnomalyAlerts,
+        onSetTileTapOpensApp = viewModel::setTileTapOpensApp,
+        onSetAmoledBlack = viewModel::setAmoledBlack,
+        onSetAppLanguage = viewModel::setAppLanguage,
+        onExportCsv = { csvExporter.launch("akkulog_stats.csv") },
+        onExportJson = { jsonExporter.launch("akkulog_backup.json") },
+        onRestoreJson = { jsonImporter.launch(arrayOf("application/json")) },
+        onSeedDemo = viewModel::seedDemoHistory,
+        onRunSnapshotNow = viewModel::runManualSnapshotNow,
+        onRunShizukuDiagnostics = viewModel::runShizukuDiagnostics,
+        onCopyLog = {
+            val text = viewModel.getDiagnosticLogText()
+            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+            cm?.setPrimaryClip(ClipData.newPlainText("AkkuLog Diagnostics", text))
+            scope.launch { snackbarHostState.showSnackbar(copiedMsg) }
+        },
+        onExportLog = { logExporter.launch("akkulog_diagnostics.txt") },
+        onClearLog = viewModel::clearDiagnosticLog,
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun SettingsScreenContent(
+    state: SettingsUiState,
+    snackbarHostState: SnackbarHostState,
+    onSetProviderMode: (ProviderMode) -> Unit,
+    onRequestShizukuPermission: () -> Unit,
+    onRefreshPermissions: () -> Unit,
+    onOpenUsageAccess: () -> Unit,
+    onSetSnapshotInterval: (Int) -> Unit,
+    onSetLiveChargingNotification: (Boolean) -> Unit,
+    onSetAnomalyAlerts: (Boolean) -> Unit,
+    onSetTileTapOpensApp: (Boolean) -> Unit,
+    onSetAmoledBlack: (Boolean) -> Unit,
+    onSetAppLanguage: (String) -> Unit,
+    onExportCsv: () -> Unit,
+    onExportJson: () -> Unit,
+    onRestoreJson: () -> Unit,
+    onSeedDemo: () -> Unit,
+    onRunSnapshotNow: () -> Unit,
+    onRunShizukuDiagnostics: () -> Unit,
+    onCopyLog: () -> Unit,
+    onExportLog: () -> Unit,
+    onClearLog: () -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(modifier = modifier.fillMaxSize()) {
         SnackbarHost(snackbarHostState)
 
@@ -95,7 +185,7 @@ fun SettingsScreen(
                         ProviderMode.entries.forEachIndexed { idx, mode ->
                             SegmentedButton(
                                 selected = state.prefs.providerMode == mode,
-                                onClick = { viewModel.setProviderMode(mode) },
+                                onClick = { onSetProviderMode(mode) },
                                 shape = SegmentedButtonDefaults.itemShape(idx, ProviderMode.entries.size)
                             ) {
                                 Text(
@@ -131,11 +221,11 @@ fun SettingsScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             if (state.shizukuAvailability == ShizukuAvailability.PERMISSION_REQUIRED) {
-                                FilledTonalButton(onClick = viewModel::requestShizukuPermission) {
+                                FilledTonalButton(onClick = onRequestShizukuPermission) {
                                     Text(stringResource(R.string.action_grant))
                                 }
                             } else if (state.shizukuAvailability != ShizukuAvailability.READY) {
-                                OutlinedButton(onClick = viewModel::refreshPermissionsAndCapabilities) {
+                                OutlinedButton(onClick = onRefreshPermissions) {
                                     Text(stringResource(R.string.action_recheck))
                                 }
                             }
@@ -144,9 +234,7 @@ fun SettingsScreen(
 
                     if (!state.hasUsageAccess) {
                         OutlinedButton(
-                            onClick = {
-                                context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS))
-                            },
+                            onClick = onOpenUsageAccess,
                             modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(stringResource(R.string.action_open_usage_access))
@@ -161,14 +249,149 @@ fun SettingsScreen(
                         style = MaterialTheme.typography.bodyMedium.tabular()
                     )
                     SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                        val intervals = listOf(30, 45, 60)
+                        val intervals = listOf(15, 30, 45, 60)
                         intervals.forEachIndexed { idx, mins ->
                             SegmentedButton(
                                 selected = state.prefs.snapshotIntervalMinutes == mins,
-                                onClick = { viewModel.setSnapshotInterval(mins) },
+                                onClick = { onSetSnapshotInterval(mins) },
                                 shape = SegmentedButtonDefaults.itemShape(idx, intervals.size)
                             ) {
                                 Text("${mins}m", style = MaterialTheme.typography.labelLarge.tabular())
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Diagnostics & In-App Debug Log
+            item {
+                SettingsSectionCard(title = stringResource(R.string.diag_section_title)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            onClick = onRunSnapshotNow,
+                            enabled = !state.isRunningSnapshot,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (state.isRunningSnapshot) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = stringResource(R.string.diag_run_snapshot),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+
+                        FilledTonalButton(
+                            onClick = onRunShizukuDiagnostics,
+                            enabled = !state.isRunningDiagnostics,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            if (state.isRunningDiagnostics) {
+                                CircularProgressIndicator(
+                                    modifier = Modifier.size(16.dp),
+                                    strokeWidth = 2.dp
+                                )
+                                Spacer(Modifier.width(6.dp))
+                            }
+                            Text(
+                                text = stringResource(R.string.diag_test_shizuku),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    state.lastSnapshotReport?.let { report ->
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = ListItemCardShape,
+                            color = MaterialTheme.colorScheme.surfaceContainer
+                        ) {
+                            Text(
+                                text = report,
+                                style = MaterialTheme.typography.bodyMedium.tabular(),
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        }
+                    }
+
+                    state.shizukuDiagnostics?.let { diag ->
+                        ShizukuDiagnosticsSummaryBox(diag)
+                    }
+
+                    // Action row for Log
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = onCopyLog,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.diag_copy_log), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = onExportLog,
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text(stringResource(R.string.diag_export_log), maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        }
+                        OutlinedButton(
+                            onClick = onClearLog
+                        ) {
+                            Text(stringResource(R.string.diag_clear_log), maxLines = 1)
+                        }
+                    }
+
+                    // Inline scrollable log viewer (latest 80 entries)
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .heightIn(min = 96.dp, max = 240.dp),
+                        shape = ListItemCardShape,
+                        color = MaterialTheme.colorScheme.surfaceContainerHigh
+                    ) {
+                        val recentLogs = remember(state.logEntries) {
+                            state.logEntries.takeLast(80).asReversed()
+                        }
+                        if (recentLogs.isEmpty()) {
+                            Text(
+                                text = stringResource(R.string.diag_log_empty),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.padding(12.dp)
+                            )
+                        } else {
+                            val timeFmt = remember { SimpleDateFormat("HH:mm:ss", Locale.US) }
+                            Column(
+                                modifier = Modifier
+                                    .verticalScroll(rememberScrollState())
+                                    .padding(10.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                recentLogs.forEach { entry ->
+                                    val color = when (entry.level) {
+                                        LogLevel.ERROR -> MaterialTheme.colorScheme.error
+                                        LogLevel.WARN -> MaterialTheme.colorScheme.tertiary
+                                        LogLevel.INFO -> MaterialTheme.colorScheme.onSurface
+                                        LogLevel.DEBUG -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    }
+                                    Text(
+                                        text = "${timeFmt.format(Date(entry.timestampMillis))} ${entry.level.shortLabel}/${entry.tag}: ${entry.message}",
+                                        fontFamily = FontFamily.Monospace,
+                                        fontSize = 11.sp,
+                                        lineHeight = 14.sp,
+                                        color = color
+                                    )
+                                }
                             }
                         }
                     }
@@ -192,28 +415,28 @@ fun SettingsScreen(
                             stringResource(R.string.settings_live_updates_legacy)
                         },
                         checked = state.prefs.liveChargingNotificationEnabled,
-                        onCheckedChange = viewModel::setLiveChargingNotification
+                        onCheckedChange = onSetLiveChargingNotification
                     )
 
                     SwitchSettingRow(
                         label = stringResource(R.string.settings_anomaly_alerts),
                         subtitle = stringResource(R.string.settings_anomaly_alerts_desc),
                         checked = state.prefs.anomalyAlertsEnabled,
-                        onCheckedChange = viewModel::setAnomalyAlerts
+                        onCheckedChange = onSetAnomalyAlerts
                     )
 
                     SwitchSettingRow(
                         label = stringResource(R.string.settings_tile_opens_app),
                         subtitle = stringResource(R.string.settings_tile_opens_app_desc),
                         checked = state.prefs.tileTapOpensApp,
-                        onCheckedChange = viewModel::setTileTapOpensApp
+                        onCheckedChange = onSetTileTapOpensApp
                     )
 
                     SwitchSettingRow(
                         label = stringResource(R.string.settings_amoled_black),
                         subtitle = stringResource(R.string.settings_amoled_black_desc),
                         checked = state.prefs.amoledPitchBlack,
-                        onCheckedChange = viewModel::setAmoledBlack
+                        onCheckedChange = onSetAmoledBlack
                     )
                 }
             }
@@ -223,7 +446,7 @@ fun SettingsScreen(
                 SettingsSectionCard(title = stringResource(R.string.settings_data_language_title)) {
                     LanguageSelectorRow(
                         currentTag = state.currentLanguageTag,
-                        onSelectTag = viewModel::setAppLanguage
+                        onSelectTag = onSetAppLanguage
                     )
 
                     Row(
@@ -231,13 +454,13 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         FilledTonalButton(
-                            onClick = { csvExporter.launch("akkulog_stats.csv") },
+                            onClick = onExportCsv,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(stringResource(R.string.action_export_csv))
                         }
                         FilledTonalButton(
-                            onClick = { jsonExporter.launch("akkulog_backup.json") },
+                            onClick = onExportJson,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(stringResource(R.string.action_export_json))
@@ -249,13 +472,13 @@ fun SettingsScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         OutlinedButton(
-                            onClick = { jsonImporter.launch(arrayOf("application/json")) },
+                            onClick = onRestoreJson,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(stringResource(R.string.action_restore_backup))
                         }
                         OutlinedButton(
-                            onClick = viewModel::seedDemoHistory,
+                            onClick = onSeedDemo,
                             modifier = Modifier.weight(1f)
                         ) {
                             Text(stringResource(R.string.action_load_demo))
@@ -264,6 +487,35 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ShizukuDiagnosticsSummaryBox(diag: ShizukuDiagnostics) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ListItemCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        val summary = buildString {
+            appendLine("State: ${diag.availability.name}")
+            appendLine("Manager: ${diag.managerVersion ?: "not installed"}")
+            appendLine("Binder: ${diag.pingBinder} · API: ${diag.serverVersion ?: "-"} · UID: ${diag.serverUid ?: "-"}")
+            appendLine("Permission: ${diag.permissionGranted}")
+            diag.idCommandOutput?.let { appendLine("id: $it") }
+            if (diag.batteryStatsLines != null) {
+                appendLine("batterystats --checkin: ${diag.batteryStatsLines} lines (${diag.batteryStatsBytes ?: 0} B)")
+            }
+            diag.lastError?.let { append("Error: $it") }
+        }.trimEnd()
+
+        Text(
+            text = summary,
+            fontFamily = FontFamily.Monospace,
+            fontSize = 11.sp,
+            lineHeight = 15.sp,
+            modifier = Modifier.padding(12.dp)
+        )
     }
 }
 
@@ -342,7 +594,7 @@ private fun LanguageSelectorRow(
             text = stringResource(R.string.settings_language),
             style = MaterialTheme.typography.bodyLarge
         )
-        androidx.compose.foundation.layout.Box {
+        Box {
             OutlinedButton(onClick = { expanded = true }) {
                 Text(currentLabel)
             }
@@ -358,5 +610,45 @@ private fun LanguageSelectorRow(
                 }
             }
         }
+    }
+}
+
+@Preview(showBackground = true, name = "Settings Light")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Settings Dark")
+@Composable
+private fun SettingsScreenPreview() {
+    val state = SettingsUiState(
+        shizukuAvailability = ShizukuAvailability.READY,
+        hasUsageAccess = true,
+        lastSnapshotReport = "Source: SHIZUKU · Apps: 42 · Deltas: 18 · Versions: 112",
+        logEntries = listOf(
+            AppLogEntry(1L, 1_765_746_000_000L, LogLevel.INFO, "AkkuShizuku", "evaluateCurrentState: READY (api=13, uid=2000)"),
+            AppLogEntry(2L, 1_765_746_001_000L, LogLevel.INFO, "ShizukuProvider", "Shizuku dumpsys parsed: rawLines=2840, parsedApps=42")
+        )
+    )
+    AkkuTheme(dynamicColor = false) {
+        SettingsScreenContent(
+            state = state,
+            snackbarHostState = remember { SnackbarHostState() },
+            onSetProviderMode = {},
+            onRequestShizukuPermission = {},
+            onRefreshPermissions = {},
+            onOpenUsageAccess = {},
+            onSetSnapshotInterval = {},
+            onSetLiveChargingNotification = {},
+            onSetAnomalyAlerts = {},
+            onSetTileTapOpensApp = {},
+            onSetAmoledBlack = {},
+            onSetAppLanguage = {},
+            onExportCsv = {},
+            onExportJson = {},
+            onRestoreJson = {},
+            onSeedDemo = {},
+            onRunSnapshotNow = {},
+            onRunShizukuDiagnostics = {},
+            onCopyLog = {},
+            onExportLog = {},
+            onClearLog = {}
+        )
     }
 }

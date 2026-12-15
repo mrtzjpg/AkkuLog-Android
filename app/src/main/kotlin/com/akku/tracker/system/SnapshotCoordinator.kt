@@ -2,6 +2,7 @@ package com.akku.tracker.system
 
 import android.content.Context
 import android.content.Intent
+import com.akku.tracker.data.log.AppLogger
 import com.akku.tracker.data.prefs.PreferencesRepository
 import com.akku.tracker.data.provider.BatteryDataProvider
 import com.akku.tracker.data.provider.DeviceHardwareSampler
@@ -15,6 +16,15 @@ import com.akku.tracker.domain.model.HourlyDeviceStat
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+
+data class SnapshotRunSummary(
+    val source: DataSource,
+    val capturedApps: Int,
+    val writtenDeltas: Int,
+    val resetCount: Int,
+    val versionsSynced: Int,
+    val fallbackReason: String?
+)
 
 class SnapshotCoordinator(
     private val context: Context,
@@ -31,11 +41,17 @@ class SnapshotCoordinator(
 
     private val captureMutex = Mutex()
 
-    suspend fun runSnapshot(triggerReason: String): Result<Unit> = captureMutex.withLock {
+    suspend fun runSnapshot(triggerReason: String): Result<Unit> =
+        runSnapshotDetailed(triggerReason).map { Unit }
+
+    suspend fun runSnapshotDetailed(triggerReason: String): Result<SnapshotRunSummary> = captureMutex.withLock {
         val prefs = preferencesRepository.preferencesFlow.first()
+        AppLogger.i(TAG, "Starting snapshot (trigger=$triggerReason, mode=${prefs.providerMode})")
+
         val snapshotResult = dataProvider.captureSnapshot(prefs.providerMode)
-        val snapshot = snapshotResult.getOrElse {
-            return Result.failure(it)
+        val snapshot = snapshotResult.getOrElse { err ->
+            AppLogger.e(TAG, "Snapshot capture failed (trigger=$triggerReason)", err)
+            return Result.failure(err)
         }
 
         val now = snapshot.capturedAtMillis
@@ -49,23 +65,39 @@ class SnapshotCoordinator(
             isCharging = snapshot.deviceSample.isCharging,
             samples = snapshot.appSamples,
             previousSnapshots = previousMap,
-            seedInitialDelta = isInitialRun && snapshot.source == DataSource.SHIZUKU
+            // Seed today's initial delta for BOTH Shizuku and Standard API so the first run populates daily_app_stats immediately
+            seedInitialDelta = isInitialRun
         )
 
-        val installedPackages = appsInspector.inspectAll().keys
+        val installedMeta = appsInspector.inspectAll()
+        val installedPackages = installedMeta.keys
         val uninstalled = previousMap.keys.filter { it !in installedPackages }.toSet()
 
-        val versionRecords = snapshot.appSamples
-            .filter { it.versionCode > 0L }
-            .map {
-                AppVersionRecord(
-                    packageName = it.packageName,
-                    versionCode = it.versionCode,
-                    versionName = it.versionName,
+        // Always sync version records from both active samples AND installed packages
+        val versionMap = LinkedHashMap<String, AppVersionRecord>(installedMeta.size)
+        for (meta in installedMeta.values) {
+            if (meta.versionCode > 0L) {
+                versionMap[meta.packageName] = AppVersionRecord(
+                    packageName = meta.packageName,
+                    versionCode = meta.versionCode,
+                    versionName = meta.versionName,
                     detectedAt = now,
-                    lastUpdateTime = it.lastUpdateTime
+                    lastUpdateTime = meta.lastUpdateTime
                 )
             }
+        }
+        for (sample in snapshot.appSamples) {
+            if (sample.versionCode > 0L) {
+                versionMap[sample.packageName] = AppVersionRecord(
+                    packageName = sample.packageName,
+                    versionCode = sample.versionCode,
+                    versionName = sample.versionName,
+                    detectedAt = now,
+                    lastUpdateTime = sample.lastUpdateTime
+                )
+            }
+        }
+        val versionRecords = versionMap.values.toList()
 
         val hourBucket = (now / 3_600_000L) * 3_600_000L
         val sumFgMah = deltaResult.dailyDeltas.sumOf {
@@ -135,7 +167,20 @@ class SnapshotCoordinator(
         }
 
         BatteryEtaTileService.requestRefresh(context)
-        return Result.success(Unit)
+
+        val summary = SnapshotRunSummary(
+            source = snapshot.source,
+            capturedApps = snapshot.appSamples.size,
+            writtenDeltas = deltaResult.dailyDeltas.size,
+            resetCount = deltaResult.resetDetectedPackages.size,
+            versionsSynced = versionRecords.size,
+            fallbackReason = snapshot.fallbackReason
+        )
+        AppLogger.i(
+            TAG,
+            "Snapshot saved: source=${summary.source}, samples=${summary.capturedApps}, deltas=${summary.writtenDeltas}, resets=${summary.resetCount}, versions=${summary.versionsSynced}, initial=$isInitialRun, charging=${snapshot.deviceSample.isCharging}"
+        )
+        return Result.success(summary)
     }
 
     suspend fun refreshFastDeviceEtaOnly() {
@@ -172,6 +217,9 @@ class SnapshotCoordinator(
     ) {
         val active = repository.getActiveChargingSession()
         if (sample.isCharging) {
+            if (active == null && sample.chargeCounterMicroAh > 0L) {
+                preferencesRepository.setActiveChargeStartCounterUah(sample.chargeCounterMicroAh)
+            }
             repository.startOrUpdateChargingSession(
                 timestampMillis = sample.timestampMillis,
                 batteryLevel = sample.batteryLevelPercent,
@@ -180,12 +228,28 @@ class SnapshotCoordinator(
                 designCapacityMah = designCapacityMah
             )
         } else if (active != null) {
+            val startUah = preferencesRepository.getActiveChargeStartCounterUah()
+            val measuredMah = if (startUah > 0L && sample.chargeCounterMicroAh > startUah) {
+                (sample.chargeCounterMicroAh - startUah) / 1000.0
+            } else {
+                null
+            }
+            AppLogger.i(
+                TAG,
+                "Completing charging session: ${active.startLevel}% -> ${sample.batteryLevelPercent}%, measuredMah=$measuredMah"
+            )
             repository.completeChargingSession(
                 timestampMillis = sample.timestampMillis,
                 endLevel = sample.batteryLevelPercent,
                 temperatureCelsius = sample.temperatureCelsius,
-                designCapacityMah = designCapacityMah
+                designCapacityMah = designCapacityMah,
+                measuredChargeMah = measuredMah
             )
+            preferencesRepository.setActiveChargeStartCounterUah(0L)
         }
+    }
+
+    companion object {
+        private const val TAG = "SnapshotCoord"
     }
 }

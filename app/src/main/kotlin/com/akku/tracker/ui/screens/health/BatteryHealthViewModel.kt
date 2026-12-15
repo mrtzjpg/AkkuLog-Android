@@ -13,6 +13,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
+import kotlin.math.abs
+import kotlin.math.roundToInt
 
 @Immutable
 data class BatteryHealthUiState(
@@ -23,6 +25,11 @@ data class BatteryHealthUiState(
     val healthPercent: Int = 100,
     val cycleCount: Double = 0.0,
     val currentTempCelsius: Float = 0f,
+    val liveCurrentMa: Int = 0,
+    val livePowerWatts: Double = 0.0,
+    val liveVoltageVolts: Double = 0.0,
+    val liveIsCharging: Boolean = false,
+    val liveLevelPercent: Int = 0,
     val onBatteryMahTotal: Double = 0.0,
     val onChargerMahTotal: Double = 0.0,
     val temperatureTrend: List<ChartBarPoint> = emptyList(),
@@ -51,6 +58,10 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
             .coerceIn(1, 100)
 
         val liveSample = container.hardwareSampler.sample(designMah)
+        val liveMa = (abs(liveSample.currentMicroAmps) / 1000.0).roundToInt()
+        val liveV = liveSample.voltageMilliVolts / 1000.0
+        val liveW = (liveMa / 1000.0) * liveV
+
         val tempPoints = hourly.takeLast(16).map {
             ChartBarPoint(
                 label = "${java.time.Instant.ofEpochMilli(it.timestampHour).atZone(java.time.ZoneId.systemDefault()).hour}h",
@@ -66,6 +77,11 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
             healthPercent = healthPct,
             cycleCount = latest?.cycleCount ?: 0.0,
             currentTempCelsius = liveSample.temperatureCelsius,
+            liveCurrentMa = liveMa,
+            livePowerWatts = liveW,
+            liveVoltageVolts = liveV,
+            liveIsCharging = liveSample.isCharging,
+            liveLevelPercent = liveSample.batteryLevelPercent,
             onBatteryMahTotal = contextSplit.onBatteryMah,
             onChargerMahTotal = contextSplit.onChargerMah,
             temperatureTrend = tempPoints,

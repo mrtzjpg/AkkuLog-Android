@@ -155,4 +155,35 @@
     <plurals name="days_tracked_count">
         <item quantity="other">已记录 %1$d 天</item>
     </plurals>
+
+    <string name="diag_section_title">诊断与调试日志</string>
+    <string name="diag_run_snapshot">立即采集快照</string>
+    <string name="diag_test_shizuku">测试 Shizuku 诊断</string>
+    <string name="diag_copy_log">复制日志</string>
+    <string name="diag_export_log">导出 .txt</string>
+    <string name="diag_clear_log">清空</string>
+    <string name="diag_log_empty">暂无诊断日志记录。</string>
+    <string name="diag_log_copied">日志已复制到剪贴板</string>
+    <string name="diag_log_exported">日志已导出</string>
+    <string name="diag_banner_usage_title">缺少使用情况访问权限</string>
+    <string name="diag_banner_usage_desc">请授予使用情况访问权限以便标准 API 记录应用时间。</string>
+    <string name="diag_banner_fallback_title">正在使用回退模式</string>
+    <string name="diag_banner_fallback_desc">Shizuku 回退原因：%1$s</string>
+    <string name="badge_normal_range">正常范围</string>
+    <string name="metric_live_trend">实时趋势：%1$s</string>
+    <string name="metric_current">电流</string>
+    <string name="metric_power">功率</string>
+    <string name="metric_voltage">电压</string>
+    <string name="metric_wakelocks">唤醒锁</string>
+    <string name="metric_fg_time">前台时间</string>
+    <string name="metric_bg_time">后台时间</string>
+    <string name="detail_since_install">自开始记录</string>
+    <string name="detail_total_label">总计</string>
+    <string name="detail_active_label">活跃速率</string>
+    <string name="detail_bg_label">后台占比</string>
+    <string name="action_standby_restrict_short">限制待机</string>
+    <string name="action_stop_app_short">停止应用</string>
+    <string name="health_live_telemetry">实时电池传感器</string>
+    <string name="health_status_charging">充电中</string>
+    <string name="health_status_discharging">放电中</string>
 </resources>

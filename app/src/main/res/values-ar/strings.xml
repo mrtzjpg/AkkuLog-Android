@@ -160,4 +160,35 @@
         <item quantity="many">%1$d يوماً مسجلاً</item>
         <item quantity="other">%1$d يوم مسجل</item>
     </plurals>
+
+    <string name="diag_section_title">التشخيص وسجل الأخطاء</string>
+    <string name="diag_run_snapshot">التقاط الآن</string>
+    <string name="diag_test_shizuku">اختبار Shizuku</string>
+    <string name="diag_copy_log">نسخ السجل</string>
+    <string name="diag_export_log">تصدير .txt</string>
+    <string name="diag_clear_log">مسح</string>
+    <string name="diag_log_empty">لا توجد سجلات تشخيص بعد.</string>
+    <string name="diag_log_copied">تم نسخ السجل</string>
+    <string name="diag_log_exported">تم تصدير السجل</string>
+    <string name="diag_banner_usage_title">صلاحية الوصول للاستخدام مفقودة</string>
+    <string name="diag_banner_usage_desc">امنح صلاحية الوصول للاستخدام لتسجيل وقت التطبيقات.</string>
+    <string name="diag_banner_fallback_title">الوضع الاحتياطي نشط</string>
+    <string name="diag_banner_fallback_desc">سبب Shizuku: %1$s</string>
+    <string name="badge_normal_range">ضمن المعدل الطبيعي</string>
+    <string name="metric_live_trend">الاتجاه المباشر: %1$s</string>
+    <string name="metric_current">التيار</string>
+    <string name="metric_power">القدرة</string>
+    <string name="metric_voltage">الجهد</string>
+    <string name="metric_wakelocks">أقفال الاستيقاظ</string>
+    <string name="metric_fg_time">وقت المقدمة</string>
+    <string name="metric_bg_time">وقت الخلفية</string>
+    <string name="detail_since_install">منذ بدء التتبع</string>
+    <string name="detail_total_label">الإجمالي</string>
+    <string name="detail_active_label">المعدل النشط</string>
+    <string name="detail_bg_label">الخلفية</string>
+    <string name="action_standby_restrict_short">تقييد الاستعداد</string>
+    <string name="action_stop_app_short">إيقاف التطبيق</string>
+    <string name="health_live_telemetry">مستشعرات البطارية المباشرة</string>
+    <string name="health_status_charging">جارٍ الشحن</string>
+    <string name="health_status_discharging">جارٍ التفريغ</string>
 </resources>

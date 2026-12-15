@@ -158,4 +158,35 @@
         <item quantity="many">%1$d дней отслежено</item>
         <item quantity="other">%1$d дня отслежено</item>
     </plurals>
+
+    <string name="diag_section_title">Диагностика и журнал</string>
+    <string name="diag_run_snapshot">Сделать снимок</string>
+    <string name="diag_test_shizuku">Проверить Shizuku</string>
+    <string name="diag_copy_log">Копировать</string>
+    <string name="diag_export_log">Экспорт .txt</string>
+    <string name="diag_clear_log">Очистить</string>
+    <string name="diag_log_empty">Записей журнала пока нет.</string>
+    <string name="diag_log_copied">Журнал скопирован</string>
+    <string name="diag_log_exported">Журнал экспортирован</string>
+    <string name="diag_banner_usage_title">Нет доступа к статистике использования</string>
+    <string name="diag_banner_usage_desc">Предоставьте доступ для работы стандартного API.</string>
+    <string name="diag_banner_fallback_title">Активен резервный режим</string>
+    <string name="diag_banner_fallback_desc">Причина Shizuku: %1$s</string>
+    <string name="badge_normal_range">В норме</string>
+    <string name="metric_live_trend">Тренд: %1$s</string>
+    <string name="metric_current">Ток</string>
+    <string name="metric_power">Мощность</string>
+    <string name="metric_voltage">Напряжение</string>
+    <string name="metric_wakelocks">Wakelocks</string>
+    <string name="metric_fg_time">Активно</string>
+    <string name="metric_bg_time">В фоне</string>
+    <string name="detail_since_install">С начала учёта</string>
+    <string name="detail_total_label">Всего</string>
+    <string name="detail_active_label">Активный расход</string>
+    <string name="detail_bg_label">В фоне</string>
+    <string name="action_standby_restrict_short">Ограничить фон</string>
+    <string name="action_stop_app_short">Остановить</string>
+    <string name="health_live_telemetry">Датчики батареи</string>
+    <string name="health_status_charging">Зарядка</string>
+    <string name="health_status_discharging">Разрядка</string>
 </resources>

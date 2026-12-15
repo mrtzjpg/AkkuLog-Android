@@ -1,5 +1,8 @@
 package com.akku.tracker.ui.screens.overview
 
+import android.content.Intent
+import android.content.res.Configuration
+import android.provider.Settings
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -19,17 +22,19 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.TrendingUp
 import androidx.compose.material.icons.rounded.BatteryChargingFull
 import androidx.compose.material.icons.rounded.Bolt
-import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DateRangePicker
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -52,18 +57,20 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.SpanStyle
-import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.akku.tracker.R
+import com.akku.tracker.domain.model.AnomalyFinding
 import com.akku.tracker.domain.model.AppSortBy
+import com.akku.tracker.domain.model.DataSource
+import com.akku.tracker.domain.model.EtaEstimate
 import com.akku.tracker.domain.model.EtaMode
 import com.akku.tracker.domain.model.EtaSnapshotCache
 import com.akku.tracker.domain.model.PowerContextFilter
@@ -71,18 +78,20 @@ import com.akku.tracker.domain.model.TimeRange
 import com.akku.tracker.domain.model.UsageFilter
 import com.akku.tracker.ui.components.AppBrakeBottomSheet
 import com.akku.tracker.ui.components.AppIcon
+import com.akku.tracker.ui.components.ChartBarPoint
 import com.akku.tracker.ui.components.EmptyStateView
 import com.akku.tracker.ui.components.ErrorStateView
 import com.akku.tracker.ui.components.LoadingStateView
 import com.akku.tracker.ui.components.ProviderStatusBadge
 import com.akku.tracker.ui.components.UsageTrendChart
+import com.akku.tracker.ui.theme.AkkuTheme
 import com.akku.tracker.ui.theme.ExpressiveCardShape
+import com.akku.tracker.ui.theme.HeroCardShape
 import com.akku.tracker.ui.theme.PillShape
 import com.akku.tracker.ui.theme.tabular
 import com.akku.tracker.ui.util.formatClockTime
 import com.akku.tracker.ui.util.formatDurationMinutes
 import com.akku.tracker.ui.util.formatDurationMs
-import com.akku.tracker.ui.util.formatDurationParts
 import com.akku.tracker.ui.util.formatMah
 import com.akku.tracker.ui.util.formatMahPerHour
 import java.util.Locale
@@ -95,6 +104,7 @@ fun OverviewScreen(
     modifier: Modifier = Modifier
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
     val snackbarHostState = remember { SnackbarHostState() }
     var showDatePicker by remember { mutableStateOf(false) }
     var brakeTarget by remember { mutableStateOf<OverviewAppItem?>(null) }
@@ -142,6 +152,49 @@ fun OverviewScreen(
         )
     }
 
+    OverviewScreenContent(
+        state = state,
+        snackbarHostState = snackbarHostState,
+        onRefresh = viewModel::triggerManualSnapshot,
+        onSeedDemo = viewModel::seedDemoData,
+        onOpenUsageAccess = {
+            runCatching { context.startActivity(Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)) }
+        },
+        onSelectTimeRange = { range ->
+            if (range == TimeRange.CUSTOM) {
+                showDatePicker = true
+            } else {
+                viewModel.selectTimeRange(range)
+            }
+        },
+        onSelectPowerContext = viewModel::selectPowerContext,
+        onSelectEtaMode = viewModel::selectEtaMode,
+        onSelectUsageFilter = viewModel::selectUsageFilter,
+        onSelectSort = viewModel::selectSortBy,
+        onToggleMinorApps = viewModel::toggleShowMinorApps,
+        onAppClick = onAppClick,
+        onBrakeClick = { brakeTarget = it },
+        modifier = modifier
+    )
+}
+
+@Composable
+internal fun OverviewScreenContent(
+    state: OverviewUiState,
+    snackbarHostState: SnackbarHostState,
+    onRefresh: () -> Unit,
+    onSeedDemo: () -> Unit,
+    onOpenUsageAccess: () -> Unit,
+    onSelectTimeRange: (TimeRange) -> Unit,
+    onSelectPowerContext: (PowerContextFilter) -> Unit,
+    onSelectEtaMode: (EtaMode) -> Unit,
+    onSelectUsageFilter: (UsageFilter) -> Unit,
+    onSelectSort: (AppSortBy) -> Unit,
+    onToggleMinorApps: () -> Unit,
+    onAppClick: (String) -> Unit,
+    onBrakeClick: (OverviewAppItem) -> Unit,
+    modifier: Modifier = Modifier
+) {
     Column(modifier = modifier.fillMaxSize()) {
         SnackbarHost(hostState = snackbarHostState)
 
@@ -153,20 +206,35 @@ fun OverviewScreen(
             item {
                 OverviewTopBar(
                     state = state,
-                    onRefresh = viewModel::triggerManualSnapshot
+                    onRefresh = onRefresh
                 )
             }
 
+            if (!state.hasUsageAccess && !state.shizukuReady) {
+                item {
+                    DiagnosticNoticeBanner(
+                        title = stringResource(R.string.diag_banner_usage_title),
+                        body = stringResource(R.string.diag_banner_usage_desc),
+                        actionLabel = stringResource(R.string.action_open_usage_access),
+                        onAction = onOpenUsageAccess
+                    )
+                }
+            } else if (!state.fallbackReason.isNullOrBlank() && state.activeSource == DataSource.STANDARD_API) {
+                item {
+                    DiagnosticNoticeBanner(
+                        title = stringResource(R.string.diag_banner_fallback_title),
+                        body = stringResource(R.string.diag_banner_fallback_desc, state.fallbackReason),
+                        actionLabel = stringResource(R.string.action_capture_now),
+                        onAction = onRefresh
+                    )
+                }
+            }
+
             item {
-                TimeRangePillBar(
-                    selected = state.timeRange,
-                    onSelect = { range ->
-                        if (range == TimeRange.CUSTOM) {
-                            showDatePicker = true
-                        } else {
-                            viewModel.selectTimeRange(range)
-                        }
-                    }
+                EtaHeroCard(
+                    etaCache = state.etaCache,
+                    telemetry = state.liveTelemetry,
+                    onSelectEtaMode = onSelectEtaMode
                 )
             }
 
@@ -182,61 +250,45 @@ fun OverviewScreen(
                         ErrorStateView(
                             title = stringResource(R.string.state_error_title),
                             message = state.errorMessage.orEmpty(),
-                            onRetry = viewModel::triggerManualSnapshot
+                            onRetry = onRefresh
                         )
                     }
                 }
 
                 state.apps.isEmpty() -> {
                     item {
-                        EtaSummaryCard(
-                            etaCache = state.etaCache,
-                            onSelectEtaMode = viewModel::selectEtaMode
-                        )
-                    }
-                    item {
                         EmptyStateView(
                             title = stringResource(R.string.state_empty_title),
                             subtitle = stringResource(R.string.state_empty_subtitle),
                             primaryActionLabel = stringResource(R.string.action_capture_now),
-                            onPrimaryAction = viewModel::triggerManualSnapshot,
+                            onPrimaryAction = onRefresh,
                             secondaryActionLabel = stringResource(R.string.action_load_demo),
-                            onSecondaryAction = viewModel::seedDemoData
+                            onSecondaryAction = onSeedDemo
                         )
                     }
                 }
 
                 else -> {
-                    if (state.chartPoints.isNotEmpty()) {
-                        item {
-                            UsageTrendChart(
-                                title = stringResource(R.string.overview_chart_title),
-                                unitLabel = stringResource(R.string.unit_mah),
-                                points = state.chartPoints
-                            )
-                        }
-                    }
-
                     item {
-                        HeroScreenTimeBlock(
+                        ConsumptionChartCard(
                             state = state,
-                            onSelectPowerContext = viewModel::selectPowerContext
+                            onSelectPowerContext = onSelectPowerContext
                         )
                     }
 
                     item {
-                        EtaSummaryCard(
-                            etaCache = state.etaCache,
-                            onSelectEtaMode = viewModel::selectEtaMode
+                        TimeRangePillBar(
+                            selected = state.timeRange,
+                            onSelect = onSelectTimeRange
                         )
                     }
 
                     item {
-                        AppsFilterHeader(
+                        ContextFilterAndSortRow(
                             usageFilter = state.usageFilter,
                             sortBy = state.sortBy,
-                            onSelectUsageFilter = viewModel::selectUsageFilter,
-                            onSelectSort = viewModel::selectSortBy
+                            onSelectUsageFilter = onSelectUsageFilter,
+                            onSelectSort = onSelectSort
                         )
                     }
 
@@ -250,10 +302,10 @@ fun OverviewScreen(
                                 app = app,
                                 shape = shape,
                                 onClick = { onAppClick(app.packageName) },
-                                onBrakeClick = { brakeTarget = app }
+                                onBrakeClick = { onBrakeClick(app) }
                             )
                             if (index < state.apps.lastIndex) {
-                                Spacer(Modifier.height(2.dp))
+                                Spacer(Modifier.height(3.dp))
                             }
                         }
                     }
@@ -264,7 +316,7 @@ fun OverviewScreen(
                                 modifier = Modifier.fillMaxWidth(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                TextButton(onClick = viewModel::toggleShowMinorApps) {
+                                TextButton(onClick = onToggleMinorApps) {
                                     Text(
                                         text = if (state.showMinorApps) {
                                             stringResource(R.string.hide_minor_apps)
@@ -292,15 +344,16 @@ private fun OverviewTopBar(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(
-                text = stringResource(R.string.nav_overview),
-                style = MaterialTheme.typography.headlineMedium
-            )
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
+        Text(
+            text = stringResource(R.string.app_name),
+            style = MaterialTheme.typography.headlineMedium
+        )
+
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Column(horizontalAlignment = Alignment.End) {
                 ProviderStatusBadge(source = state.activeSource)
                 Text(
                     text = if (state.lastSnapshotMillis > 0L) {
@@ -312,97 +365,17 @@ private fun OverviewTopBar(
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
-        }
 
-        IconButton(onClick = onRefresh) {
-            Icon(
-                imageVector = Icons.Rounded.Refresh,
-                contentDescription = stringResource(R.string.action_capture_now)
-            )
-        }
-    }
-}
-
-@Composable
-private fun HeroScreenTimeBlock(
-    state: OverviewUiState,
-    onSelectPowerContext: (PowerContextFilter) -> Unit
-) {
-    val (hours, minutes) = remember(state.screenOnTimeMs) {
-        formatDurationParts(state.screenOnTimeMs)
-    }
-    val hoursLabel = stringResource(R.string.unit_hours_short)
-    val minsLabel = stringResource(R.string.unit_minutes_short)
-
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 4.dp, vertical = 4.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        Text(
-            text = stringResource(R.string.metric_sot),
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-
-        val heroText = buildAnnotatedString {
-            if (hours > 0L) {
-                withStyle(SpanStyle(fontSize = 46.sp, fontWeight = FontWeight.Normal)) {
-                    append(hours.toString())
-                }
-                withStyle(SpanStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                    append(" $hoursLabel ")
-                }
-            }
-            withStyle(SpanStyle(fontSize = 46.sp, fontWeight = FontWeight.Normal)) {
-                append(minutes.toString())
-            }
-            withStyle(SpanStyle(fontSize = 15.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)) {
-                append(" $minsLabel")
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.Bottom
-        ) {
-            Text(
-                text = heroText,
-                style = MaterialTheme.typography.displayLarge.tabular()
-            )
-            Column(horizontalAlignment = Alignment.End) {
-                Text(
-                    text = "${formatMah(state.totalMah)} (${state.totalPercentOfCapacity}%)",
-                    style = MaterialTheme.typography.titleMedium.tabular(),
-                    color = MaterialTheme.colorScheme.primary
-                )
-                Text(
-                    text = "${stringResource(R.string.metric_screen_off_drain)}: ${formatMah(state.screenOffDrainMah)}",
-                    style = MaterialTheme.typography.labelMedium.tabular(),
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-            PowerContextFilter.entries.forEachIndexed { idx, ctx ->
-                SegmentedButton(
-                    selected = state.powerContext == ctx,
-                    onClick = { onSelectPowerContext(ctx) },
-                    shape = SegmentedButtonDefaults.itemShape(idx, PowerContextFilter.entries.size)
-                ) {
-                    Text(
-                        text = stringResource(
-                            when (ctx) {
-                                PowerContextFilter.ON_BATTERY -> R.string.context_on_battery
-                                PowerContextFilter.ON_CHARGER -> R.string.context_on_charger
-                                PowerContextFilter.ALL -> R.string.filter_all
-                            }
-                        ),
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
+            IconButton(onClick = onRefresh, enabled = !state.isRefreshing) {
+                if (state.isRefreshing) {
+                    CircularProgressIndicator(
+                        modifier = Modifier.size(20.dp),
+                        strokeWidth = 2.5.dp
+                    )
+                } else {
+                    Icon(
+                        imageVector = Icons.Rounded.Refresh,
+                        contentDescription = stringResource(R.string.action_capture_now)
                     )
                 }
             }
@@ -411,29 +384,73 @@ private fun HeroScreenTimeBlock(
 }
 
 @Composable
-private fun EtaSummaryCard(
-    etaCache: EtaSnapshotCache?,
-    onSelectEtaMode: (EtaMode) -> Unit
+private fun DiagnosticNoticeBanner(
+    title: String,
+    body: String,
+    actionLabel: String,
+    onAction: () -> Unit
 ) {
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = ExpressiveCardShape,
-        color = MaterialTheme.colorScheme.primaryContainer
+        color = MaterialTheme.colorScheme.tertiaryContainer
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.WarningAmber,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(20.dp)
+                )
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer
+                )
+            }
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer
+            )
+            FilledTonalButton(onClick = onAction) {
+                Text(actionLabel)
+            }
+        }
+    }
+}
+
+@Composable
+private fun EtaHeroCard(
+    etaCache: EtaSnapshotCache?,
+    telemetry: LiveSensorTelemetry,
+    onSelectEtaMode: (EtaMode) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = HeroCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainer
+    ) {
+        Column(
+            modifier = Modifier.padding(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (etaCache == null) {
                 Text(
                     text = stringResource(R.string.eta_card_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    style = MaterialTheme.typography.titleLarge
                 )
                 Text(
                     text = stringResource(R.string.tile_eta_no_data),
                     style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             } else if (etaCache.isCharging) {
                 val ch = etaCache.chargingEta
@@ -449,26 +466,34 @@ private fun EtaSummaryCard(
                         Icon(
                             imageVector = Icons.Rounded.BatteryChargingFull,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                            tint = MaterialTheme.colorScheme.primary
                         )
                         Text(
                             text = stringResource(R.string.eta_charging_header, etaCache.batteryLevelPercent),
-                            style = MaterialTheme.typography.titleMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            style = MaterialTheme.typography.displaySmall.tabular()
                         )
                     }
                     if (ch != null) {
-                        Text(
-                            text = String.format(Locale.getDefault(), "%.1f W · %.1f °C", ch.powerWatts, ch.temperatureCelsius),
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                        Surface(
+                            shape = PillShape,
+                            color = MaterialTheme.colorScheme.primaryContainer
+                        ) {
+                            Text(
+                                text = String.format(Locale.getDefault(), "%.1f W", ch.powerWatts),
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
+                            )
+                        }
                     }
                 }
 
                 LinearProgressIndicator(
                     progress = { etaCache.batteryLevelPercent / 100f },
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(8.dp)
+                        .clip(PillShape)
                 )
 
                 if (ch != null) {
@@ -485,7 +510,7 @@ private fun EtaSummaryCard(
                                 )
                             } ?: stringResource(R.string.eta_reached_80),
                             style = MaterialTheme.typography.bodyMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Text(
                             text = ch.target100AtMillis?.let {
@@ -496,43 +521,55 @@ private fun EtaSummaryCard(
                                 )
                             } ?: stringResource(R.string.notif_charged_full),
                             style = MaterialTheme.typography.bodyMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
             } else {
                 val activeEta = etaCache.currentDischargingEta()
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = stringResource(R.string.eta_remaining_title, etaCache.batteryLevelPercent),
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                        Text(
-                            text = if (activeEta != null) {
-                                stringResource(
-                                    R.string.eta_duration_clock,
-                                    formatDurationMinutes(activeEta.remainingMinutes),
-                                    formatClockTime(activeEta.estimatedEmptyAtMillis)
-                                )
-                            } else {
-                                "—"
-                            },
-                            style = MaterialTheme.typography.titleLarge.tabular(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
-                    }
-                    if (activeEta != null) {
-                        Text(
-                            text = formatMahPerHour(activeEta.drainRateMahPerHour),
-                            style = MaterialTheme.typography.labelLarge.tabular(),
-                            color = MaterialTheme.colorScheme.onPrimaryContainer
-                        )
+                Text(
+                    text = if (activeEta != null) {
+                        stringResource(R.string.tile_eta_until, formatClockTime(activeEta.estimatedEmptyAtMillis))
+                    } else {
+                        "${etaCache.batteryLevelPercent}%"
+                    },
+                    style = MaterialTheme.typography.displaySmall.tabular()
+                )
+                Text(
+                    text = if (activeEta != null) {
+                        "${formatDurationMinutes(activeEta.remainingMinutes)} (${etaCache.batteryLevelPercent}%)"
+                    } else {
+                        stringResource(R.string.eta_remaining_title, etaCache.batteryLevelPercent)
+                    },
+                    style = MaterialTheme.typography.bodyLarge.tabular(),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                if (activeEta != null) {
+                    Surface(
+                        shape = PillShape,
+                        color = MaterialTheme.colorScheme.secondaryContainer
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Text(
+                                text = stringResource(
+                                    R.string.metric_live_trend,
+                                    formatMahPerHour(activeEta.drainRateMahPerHour)
+                                ),
+                                style = MaterialTheme.typography.labelLarge.tabular(),
+                                color = MaterialTheme.colorScheme.onSecondaryContainer
+                            )
+                        }
                     }
                 }
 
@@ -557,6 +594,149 @@ private fun EtaSummaryCard(
                         }
                     }
                 }
+            }
+
+            // Battery-Guru-inspired live sensor telemetry strip
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LiveMetricMiniTile(
+                    label = stringResource(R.string.metric_current),
+                    value = "${telemetry.currentMa} mA",
+                    modifier = Modifier.weight(1f)
+                )
+                LiveMetricMiniTile(
+                    label = stringResource(R.string.metric_power),
+                    value = String.format(Locale.getDefault(), "%.1f W", telemetry.powerWatts),
+                    modifier = Modifier.weight(1f)
+                )
+                LiveMetricMiniTile(
+                    label = stringResource(R.string.metric_voltage),
+                    value = String.format(Locale.getDefault(), "%.2f V", telemetry.voltageVolts),
+                    modifier = Modifier.weight(1f)
+                )
+                LiveMetricMiniTile(
+                    label = stringResource(R.string.health_temp_now),
+                    value = String.format(Locale.getDefault(), "%.1f°C", telemetry.temperatureCelsius),
+                    modifier = Modifier.weight(1f)
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun LiveMetricMiniTile(
+    label: String,
+    value: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = value,
+                style = MaterialTheme.typography.labelLarge.tabular(),
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun ConsumptionChartCard(
+    state: OverviewUiState,
+    onSelectPowerContext: (PowerContextFilter) -> Unit
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.Top
+            ) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        text = formatMah(state.totalMah),
+                        style = MaterialTheme.typography.headlineMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Text(
+                        text = "${formatDurationMs(state.screenOnTimeMs)} ${stringResource(R.string.metric_sot)} · ${state.totalPercentOfCapacity}%",
+                        style = MaterialTheme.typography.bodyMedium.tabular(),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                // Compact power context pills matching the mockup
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    listOf(PowerContextFilter.ON_BATTERY, PowerContextFilter.ON_CHARGER).forEach { ctx ->
+                        val selected = state.powerContext == ctx
+                        Surface(
+                            shape = PillShape,
+                            color = if (selected) {
+                                MaterialTheme.colorScheme.primaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceContainerHigh
+                            },
+                            modifier = Modifier.clickable {
+                                onSelectPowerContext(
+                                    if (selected) PowerContextFilter.ALL else ctx
+                                )
+                            }
+                        ) {
+                            Text(
+                                text = stringResource(
+                                    if (ctx == PowerContextFilter.ON_BATTERY) {
+                                        R.string.context_on_battery
+                                    } else {
+                                        R.string.context_on_charger
+                                    }
+                                ),
+                                style = MaterialTheme.typography.labelMedium,
+                                color = if (selected) {
+                                    MaterialTheme.colorScheme.onPrimaryContainer
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                },
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
+                    }
+                }
+            }
+
+            if (state.chartPoints.isNotEmpty()) {
+                UsageTrendChart(
+                    title = "",
+                    unitLabel = stringResource(R.string.unit_mah),
+                    points = state.chartPoints,
+                    showTrendLine = true,
+                    embedded = true
+                )
             }
         }
     }
@@ -597,68 +777,41 @@ private fun TimeRangePillBar(
 }
 
 @Composable
-private fun AppsFilterHeader(
+private fun ContextFilterAndSortRow(
     usageFilter: UsageFilter,
     sortBy: AppSortBy,
     onSelectUsageFilter: (UsageFilter) -> Unit,
     onSelectSort: (AppSortBy) -> Unit
 ) {
-    var filterExpanded by remember { mutableStateOf(false) }
     var sortExpanded by remember { mutableStateOf(false) }
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(
-            text = stringResource(R.string.overview_top_apps),
-            style = MaterialTheme.typography.titleMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            UsageFilter.entries.forEach { option ->
+                FilterChip(
+                    selected = usageFilter == option,
+                    onClick = { onSelectUsageFilter(option) },
+                    shape = PillShape,
+                    label = { Text(stringResource(usageFilterLabelRes(option))) }
+                )
+            }
+        }
 
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Pixel-style pill dropdown for app category / usage filtering
-            Box {
-                Surface(
-                    shape = PillShape,
-                    color = MaterialTheme.colorScheme.secondaryContainer,
-                    modifier = Modifier.clickable { filterExpanded = true }
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = if (usageFilter == UsageFilter.ALL) {
-                                stringResource(R.string.filter_by_apps)
-                            } else {
-                                stringResource(usageFilterLabelRes(usageFilter))
-                            },
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSecondaryContainer
-                        )
-                        Icon(
-                            imageVector = Icons.Rounded.ExpandMore,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSecondaryContainer,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                }
-                DropdownMenu(expanded = filterExpanded, onDismissRequest = { filterExpanded = false }) {
-                    UsageFilter.entries.forEach { option ->
-                        DropdownMenuItem(
-                            text = { Text(stringResource(usageFilterLabelRes(option))) },
-                            onClick = {
-                                onSelectUsageFilter(option)
-                                filterExpanded = false
-                            }
-                        )
-                    }
-                }
-            }
+            Text(
+                text = stringResource(R.string.overview_top_apps),
+                style = MaterialTheme.typography.titleMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
 
             Box {
                 TextButton(onClick = { sortExpanded = true }) {
@@ -703,7 +856,7 @@ private fun AppUsageRowCard(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(14.dp)
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 AppIcon(
                     packageName = app.packageName,
@@ -724,7 +877,8 @@ private fun AppUsageRowCard(
                             text = app.appLabel,
                             style = MaterialTheme.typography.titleMedium,
                             maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.weight(1f, fill = false)
                         )
                         if (app.isUninstalled) {
                             Surface(
@@ -741,33 +895,51 @@ private fun AppUsageRowCard(
                     }
 
                     Text(
-                        text = stringResource(
-                            R.string.app_screen_time_format,
-                            formatDurationMs(app.foregroundTimeMs)
-                        ),
-                        style = MaterialTheme.typography.bodyMedium.tabular(),
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    Text(
-                        text = stringResource(
-                            R.string.app_background_time_format,
-                            formatDurationMs(app.backgroundTimeMs)
-                        ),
+                        text = "${formatMah(app.displayMah)} (${app.displayPercent}%)",
                         style = MaterialTheme.typography.bodyMedium.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
 
                 Column(horizontalAlignment = Alignment.End) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text(
-                            text = "${app.displayPercent} %",
-                            style = MaterialTheme.typography.titleMedium.tabular(),
-                            fontWeight = FontWeight.SemiBold
-                        )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(2.dp)
+                    ) {
+                        if (app.anomaly != null) {
+                            val finding = app.anomaly
+                            Surface(
+                                shape = PillShape,
+                                color = MaterialTheme.colorScheme.errorContainer
+                            ) {
+                                Text(
+                                    text = if (finding.correlatedVersionName != null) {
+                                        "+${finding.percentIncrease}% (v${finding.correlatedVersionName})"
+                                    } else {
+                                        "+${finding.percentIncrease}%"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onErrorContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        } else if (app.isNormalRange) {
+                            Surface(
+                                shape = PillShape,
+                                color = MaterialTheme.colorScheme.primaryContainer
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.badge_normal_range),
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp)
+                                )
+                            }
+                        }
+
                         IconButton(
                             onClick = onBrakeClick,
-                            modifier = Modifier.size(32.dp)
+                            modifier = Modifier.size(30.dp)
                         ) {
                             Icon(
                                 imageVector = Icons.Rounded.Bolt,
@@ -777,46 +949,23 @@ private fun AppUsageRowCard(
                             )
                         }
                     }
+
                     Text(
-                        text = formatMah(app.displayMah),
+                        text = formatDurationMs(app.displayTimeMs),
                         style = MaterialTheme.typography.labelMedium.tabular(),
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
 
-            app.anomaly?.let { finding ->
-                Surface(
-                    shape = PillShape,
-                    color = MaterialTheme.colorScheme.errorContainer
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.WarningAmber,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onErrorContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
-                        Text(
-                            text = if (finding.correlatedVersionName != null) {
-                                stringResource(
-                                    R.string.anomaly_since_update,
-                                    finding.percentIncrease,
-                                    finding.correlatedVersionName!!
-                                )
-                            } else {
-                                stringResource(R.string.anomaly_above_baseline, finding.percentIncrease)
-                            },
-                            style = MaterialTheme.typography.labelMedium.tabular(),
-                            color = MaterialTheme.colorScheme.onErrorContainer
-                        )
-                    }
-                }
-            }
+            LinearProgressIndicator(
+                progress = { app.sharePercent.coerceIn(0.02f, 1f) },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(5.dp)
+                    .clip(PillShape),
+                trackColor = MaterialTheme.colorScheme.surfaceContainerHigh
+            )
         }
     }
 }
@@ -824,9 +973,9 @@ private fun AppUsageRowCard(
 private fun segmentedItemShape(index: Int, count: Int): Shape {
     if (count <= 1) return ExpressiveCardShape
     return when (index) {
-        0 -> RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp, bottomStart = 6.dp, bottomEnd = 6.dp)
-        count - 1 -> RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp, bottomStart = 24.dp, bottomEnd = 24.dp)
-        else -> RoundedCornerShape(6.dp)
+        0 -> RoundedCornerShape(topStart = 22.dp, topEnd = 22.dp, bottomStart = 8.dp, bottomEnd = 8.dp)
+        count - 1 -> RoundedCornerShape(topStart = 8.dp, topEnd = 8.dp, bottomStart = 22.dp, bottomEnd = 22.dp)
+        else -> RoundedCornerShape(8.dp)
     }
 }
 
@@ -876,5 +1025,97 @@ private fun CustomDateRangeModal(
         }
     ) {
         DateRangePicker(state = pickerState, modifier = Modifier.weight(1f, fill = false))
+    }
+}
+
+@Preview(showBackground = true, name = "Overview Light")
+@Preview(showBackground = true, uiMode = Configuration.UI_MODE_NIGHT_YES, name = "Overview Dark")
+@Composable
+private fun OverviewScreenPreview() {
+    val now = 1_765_746_000_000L
+    val sampleState = OverviewUiState(
+        isLoading = false,
+        totalMah = 1840.0,
+        totalPercentOfCapacity = 37,
+        screenOnTimeMs = 15_120_000L,
+        activeSource = DataSource.SHIZUKU,
+        lastSnapshotMillis = now,
+        shizukuReady = true,
+        hasUsageAccess = true,
+        liveTelemetry = LiveSensorTelemetry(
+            batteryPercent = 64,
+            isCharging = false,
+            currentMa = 340,
+            powerWatts = 1.4,
+            voltageVolts = 4.08,
+            temperatureCelsius = 31.2f
+        ),
+        etaCache = EtaSnapshotCache(
+            updatedAtMillis = now,
+            batteryLevelPercent = 64,
+            isCharging = false,
+            activeMode = EtaMode.DAILY_MIX,
+            dischargingEtas = listOf(
+                EtaEstimate(EtaMode.DAILY_MIX, 675L, now + 675L * 60_000L, 285.0)
+            )
+        ),
+        chartPoints = listOf(
+            ChartBarPoint("12-08", 290.0),
+            ChartBarPoint("12-09", 410.0),
+            ChartBarPoint("12-10", 355.0),
+            ChartBarPoint("12-11", 480.0),
+            ChartBarPoint("12-12", 305.0)
+        ),
+        apps = listOf(
+            OverviewAppItem(
+                packageName = "com.google.android.youtube",
+                appLabel = "YouTube",
+                isUninstalled = false,
+                displayMah = 640.0,
+                totalOnBatteryMah = 640.0,
+                totalOnChargerMah = 45.0,
+                foregroundTimeMs = 11_520_000L,
+                backgroundTimeMs = 1_200_000L,
+                displayTimeMs = 12_720_000L,
+                backgroundSharePercent = 12,
+                mahPerHour = 200.0,
+                isNormalRange = true,
+                sharePercent = 0.45f,
+                displayPercent = 45
+            ),
+            OverviewAppItem(
+                packageName = "com.instagram.android",
+                appLabel = "Instagram",
+                isUninstalled = false,
+                displayMah = 380.0,
+                totalOnBatteryMah = 380.0,
+                totalOnChargerMah = 12.0,
+                foregroundTimeMs = 2_700_000L,
+                backgroundTimeMs = 1_800_000L,
+                displayTimeMs = 4_500_000L,
+                backgroundSharePercent = 32,
+                mahPerHour = 340.0,
+                anomaly = AnomalyFinding("com.instagram.android", "Instagram", 45, 340.0, 235.0, "312.0", now, "FOREGROUND_RATE"),
+                sharePercent = 0.27f,
+                displayPercent = 27
+            )
+        )
+    )
+    AkkuTheme(dynamicColor = false) {
+        OverviewScreenContent(
+            state = sampleState,
+            snackbarHostState = remember { SnackbarHostState() },
+            onRefresh = {},
+            onSeedDemo = {},
+            onOpenUsageAccess = {},
+            onSelectTimeRange = {},
+            onSelectPowerContext = {},
+            onSelectEtaMode = {},
+            onSelectUsageFilter = {},
+            onSelectSort = {},
+            onToggleMinorApps = {},
+            onAppClick = {},
+            onBrakeClick = {}
+        )
     }
 }

@@ -9,8 +9,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.akku.tracker.AkkuAppContainer
+import com.akku.tracker.data.log.AppLogEntry
+import com.akku.tracker.data.log.AppLogger
 import com.akku.tracker.data.prefs.UserPreferences
 import com.akku.tracker.data.shizuku.ShizukuAvailability
+import com.akku.tracker.data.shizuku.ShizukuDiagnostics
 import com.akku.tracker.domain.model.ActionCapability
 import com.akku.tracker.domain.model.PowerProfile
 import com.akku.tracker.domain.model.ProviderMode
@@ -33,7 +36,12 @@ data class SettingsUiState(
     val capabilities: List<ActionCapability> = emptyList(),
     val profiles: List<PowerProfile> = emptyList(),
     val currentLanguageTag: String = "",
-    val statusMessage: String? = null
+    val statusMessage: String? = null,
+    val isRunningSnapshot: Boolean = false,
+    val isRunningDiagnostics: Boolean = false,
+    val lastSnapshotReport: String? = null,
+    val shizukuDiagnostics: ShizukuDiagnostics? = null,
+    val logEntries: List<AppLogEntry> = emptyList()
 )
 
 class SettingsViewModel(
@@ -45,6 +53,26 @@ class SettingsViewModel(
     private val statusMessageFlow = MutableStateFlow<String?>(null)
     private val usageAccessFlow = MutableStateFlow(container.standardProvider.hasUsageAccessPermission())
     private val promotedStatusFlow = MutableStateFlow(container.chargingLiveNotificationManager.canPostPromotedLiveUpdates())
+    private val isRunningSnapshotFlow = MutableStateFlow(false)
+    private val isRunningDiagnosticsFlow = MutableStateFlow(false)
+    private val lastSnapshotReportFlow = MutableStateFlow<String?>(null)
+    private val shizukuDiagnosticsFlow = MutableStateFlow<ShizukuDiagnostics?>(null)
+
+    private val diagBundleFlow = combine(
+        isRunningSnapshotFlow,
+        isRunningDiagnosticsFlow,
+        lastSnapshotReportFlow,
+        shizukuDiagnosticsFlow,
+        AppLogger.entriesFlow
+    ) { runningSnap, runningDiag, snapReport, diag, logs ->
+        DiagBundle(
+            isRunningSnapshot = runningSnap,
+            isRunningDiagnostics = runningDiag,
+            lastSnapshotReport = snapReport,
+            shizukuDiagnostics = diag,
+            logEntries = logs
+        )
+    }
 
     val uiState: StateFlow<SettingsUiState> = combine(
         container.preferencesRepository.preferencesFlow,
@@ -53,7 +81,8 @@ class SettingsViewModel(
         usageAccessFlow,
         promotedStatusFlow,
         capabilitiesFlow,
-        statusMessageFlow
+        statusMessageFlow,
+        diagBundleFlow
     ) { values ->
         val prefs = values[0] as UserPreferences
         @Suppress("UNCHECKED_CAST")
@@ -64,6 +93,7 @@ class SettingsViewModel(
         @Suppress("UNCHECKED_CAST")
         val caps = values[5] as List<ActionCapability>
         val msg = values[6] as String?
+        val diag = values[7] as DiagBundle
 
         val currentTag = AppCompatDelegate.getApplicationLocales().toLanguageTags()
 
@@ -75,7 +105,12 @@ class SettingsViewModel(
             capabilities = caps,
             profiles = profiles,
             currentLanguageTag = currentTag,
-            statusMessage = msg
+            statusMessage = msg,
+            isRunningSnapshot = diag.isRunningSnapshot,
+            isRunningDiagnostics = diag.isRunningDiagnostics,
+            lastSnapshotReport = diag.lastSnapshotReport,
+            shizukuDiagnostics = diag.shizukuDiagnostics,
+            logEntries = diag.logEntries
         )
     }.stateIn(
         scope = viewModelScope,
@@ -93,6 +128,67 @@ class SettingsViewModel(
         viewModelScope.launch {
             container.shizukuBridge.awaitAvailability()
             capabilitiesFlow.value = container.shizukuPowerActionsManager.probeCapabilities()
+        }
+    }
+
+    fun runManualSnapshotNow() {
+        if (isRunningSnapshotFlow.value) return
+        viewModelScope.launch {
+            isRunningSnapshotFlow.value = true
+            usageAccessFlow.value = container.standardProvider.hasUsageAccessPermission()
+            val result = container.snapshotCoordinator.runSnapshotDetailed("settings_manual_test")
+            result.fold(
+                onSuccess = { summary ->
+                    val report = buildString {
+                        append("Source: ${summary.source.name}")
+                        append(" · Apps: ${summary.capturedApps}")
+                        append(" · Deltas: ${summary.writtenDeltas}")
+                        append(" · Versions: ${summary.versionsSynced}")
+                        if (summary.resetCount > 0) append(" · Resets: ${summary.resetCount}")
+                        if (!summary.fallbackReason.isNullOrBlank()) {
+                            append("
+Fallback: ${summary.fallbackReason}")
+                        }
+                    }
+                    lastSnapshotReportFlow.value = report
+                    statusMessageFlow.value = "Snapshot OK (${summary.source.name}: ${summary.capturedApps} apps)"
+                },
+                onFailure = { err ->
+                    val msg = "${err.javaClass.simpleName}: ${err.message}"
+                    lastSnapshotReportFlow.value = "ERROR: $msg"
+                    statusMessageFlow.value = msg
+                }
+            )
+            isRunningSnapshotFlow.value = false
+        }
+    }
+
+    fun runShizukuDiagnostics() {
+        if (isRunningDiagnosticsFlow.value) return
+        viewModelScope.launch {
+            isRunningDiagnosticsFlow.value = true
+            usageAccessFlow.value = container.standardProvider.hasUsageAccessPermission()
+            val result = container.shizukuBridge.runDiagnostics()
+            shizukuDiagnosticsFlow.value = result
+            capabilitiesFlow.value = container.shizukuPowerActionsManager.probeCapabilities()
+            statusMessageFlow.value = "Shizuku: ${result.availability.name}" +
+                (result.batteryStatsLines?.let { " ($it batterystats lines)" } ?: "")
+            isRunningDiagnosticsFlow.value = false
+        }
+    }
+
+    fun getDiagnosticLogText(): String = AppLogger.formatAllAsText()
+
+    fun clearDiagnosticLog() {
+        AppLogger.clear()
+        statusMessageFlow.value = "Log cleared"
+    }
+
+    fun exportLogToUri(uri: Uri) {
+        viewModelScope.launch {
+            val text = AppLogger.formatAllAsText()
+            writeToUri(uri, text)
+            statusMessageFlow.value = "Diagnostic log exported"
         }
     }
 
@@ -199,6 +295,14 @@ class SettingsViewModel(
             stream.bufferedReader(Charsets.UTF_8).readText()
         }.orEmpty()
     }
+
+    private data class DiagBundle(
+        val isRunningSnapshot: Boolean,
+        val isRunningDiagnostics: Boolean,
+        val lastSnapshotReport: String?,
+        val shizukuDiagnostics: ShizukuDiagnostics?,
+        val logEntries: List<AppLogEntry>
+    )
 
     class Factory(
         private val context: Context,

@@ -156,4 +156,35 @@
         <item quantity="one">%1$d দিন ট্র্যাক হয়েছে</item>
         <item quantity="other">%1$d দিন ট্র্যাক হয়েছে</item>
     </plurals>
+
+    <string name="diag_section_title">ডায়াগনস্টিকস ও ডিবাগ লগ</string>
+    <string name="diag_run_snapshot">এখনই স্ন্যাপশট নিন</string>
+    <string name="diag_test_shizuku">Shizuku যাচাই করুন</string>
+    <string name="diag_copy_log">কপি করুন</string>
+    <string name="diag_export_log">.txt রপ্তানি</string>
+    <string name="diag_clear_log">মুছুন</string>
+    <string name="diag_log_empty">এখনো কোনো ডায়াগনস্টিক লগ নেই।</string>
+    <string name="diag_log_copied">লগ কপি হয়েছে</string>
+    <string name="diag_log_exported">লগ রপ্তানি হয়েছে</string>
+    <string name="diag_banner_usage_title">ব্যবহারের অনুমতি নেই</string>
+    <string name="diag_banner_usage_desc">স্ট্যান্ডার্ড API-এর জন্য ব্যবহারের অনুমতি দিন।</string>
+    <string name="diag_banner_fallback_title">ফলব্যাক মোড সক্রিয়</string>
+    <string name="diag_banner_fallback_desc">Shizuku কারণ: %1$s</string>
+    <string name="badge_normal_range">স্বাভাবিক</string>
+    <string name="metric_live_trend">লাইভ ট্রেন্ড: %1$s</string>
+    <string name="metric_current">কারেন্ট</string>
+    <string name="metric_power">পাওয়ার</string>
+    <string name="metric_voltage">ভোল্টেজ</string>
+    <string name="metric_wakelocks">ওয়েকলক</string>
+    <string name="metric_fg_time">ফোরগ্রাউন্ড সময়</string>
+    <string name="metric_bg_time">ব্যাকগ্রাউন্ড সময়</string>
+    <string name="detail_since_install">ট্র্যাকিং শুরুর পর</string>
+    <string name="detail_total_label">মোট</string>
+    <string name="detail_active_label">সক্রিয় হার</string>
+    <string name="detail_bg_label">ব্যাকগ্রাউন্ড</string>
+    <string name="action_standby_restrict_short">স্ট্যান্ডবাই সীমিত</string>
+    <string name="action_stop_app_short">অ্যাপ বন্ধ করুন</string>
+    <string name="health_live_telemetry">লাইভ ব্যাটারি সেন্সর</string>
+    <string name="health_status_charging">চার্জ হচ্ছে</string>
+    <string name="health_status_discharging">ডিসচার্জ হচ্ছে</string>
 </resources>
