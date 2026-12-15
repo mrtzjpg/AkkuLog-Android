@@ -259,3 +259,40 @@ interface BatteryHealthLogDao {
     @Query("DELETE FROM battery_health_log")
     suspend fun deleteAll()
 }
+
+
+@Dao
+interface DeviceEventDao {
+    @Query("SELECT * FROM device_events ORDER BY timestampMillis DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 400): Flow<List<DeviceEventEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: DeviceEventEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<DeviceEventEntity>)
+
+    @Query("DELETE FROM device_events WHERE timestampMillis < :cutoffMillis")
+    suspend fun pruneOlderThan(cutoffMillis: Long)
+
+    @Query("DELETE FROM device_events")
+    suspend fun deleteAll()
+}
+
+@Dao
+interface IdleLogDao {
+    @Query("SELECT * FROM idle_log ORDER BY timestampMillis DESC LIMIT :limit")
+    fun observeRecent(limit: Int = 300): Flow<List<IdleLogEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(item: IdleLogEntity): Long
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insertAll(items: List<IdleLogEntity>)
+
+    @Query("DELETE FROM idle_log WHERE timestampMillis < :cutoffMillis")
+    suspend fun pruneOlderThan(cutoffMillis: Long)
+
+    @Query("DELETE FROM idle_log")
+    suspend fun deleteAll()
+}

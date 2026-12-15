@@ -17,9 +17,11 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         LastSnapshotEntity::class,
         AppVersionHistoryEntity::class,
         ChargingSessionEntity::class,
-        BatteryHealthLogEntity::class
+        BatteryHealthLogEntity::class,
+        DeviceEventEntity::class,
+        IdleLogEntity::class
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 @TypeConverters(Converters::class)
@@ -32,6 +34,8 @@ abstract class AkkuDatabase : RoomDatabase() {
     abstract fun appVersionHistoryDao(): AppVersionHistoryDao
     abstract fun chargingSessionDao(): ChargingSessionDao
     abstract fun batteryHealthLogDao(): BatteryHealthLogDao
+    abstract fun deviceEventDao(): DeviceEventDao
+    abstract fun idleLogDao(): IdleLogDao
 
     companion object {
         val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -74,12 +78,44 @@ abstract class AkkuDatabase : RoomDatabase() {
             }
         }
 
+
+        val MIGRATION_2_3 = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `device_events` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `timestampMillis` INTEGER NOT NULL,
+                        `batteryPercent` INTEGER NOT NULL,
+                        `isCharging` INTEGER NOT NULL,
+                        `eventType` TEXT NOT NULL,
+                        `detailText` TEXT NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_device_events_timestampMillis` ON `device_events` (`timestampMillis`)")
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_device_events_eventType` ON `device_events` (`eventType`)")
+
+                db.execSQL(
+                    """
+                    CREATE TABLE IF NOT EXISTS `idle_log` (
+                        `id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL,
+                        `timestampMillis` INTEGER NOT NULL,
+                        `enteringIdle` INTEGER NOT NULL,
+                        `batteryPercent` INTEGER NOT NULL
+                    )
+                    """.trimIndent()
+                )
+                db.execSQL("CREATE INDEX IF NOT EXISTS `index_idle_log_timestampMillis` ON `idle_log` (`timestampMillis`)")
+            }
+        }
+
         fun build(context: Context): AkkuDatabase = Room.databaseBuilder(
             context.applicationContext,
             AkkuDatabase::class.java,
             "akku_tracker.db"
         )
-            .addMigrations(MIGRATION_1_2)
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3)
             .fallbackToDestructiveMigration(dropAllTables = false)
             .build()
     }

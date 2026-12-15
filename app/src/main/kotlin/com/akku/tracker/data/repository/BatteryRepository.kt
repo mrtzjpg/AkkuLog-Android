@@ -9,6 +9,8 @@ import com.akku.tracker.data.db.ChargingSessionEntity
 import com.akku.tracker.data.db.ContextEnergySplitRow
 import com.akku.tracker.data.db.DailyAppStatEntity
 import com.akku.tracker.data.db.DailyEnergyPointRow
+import com.akku.tracker.data.db.DeviceEventEntity
+import com.akku.tracker.data.db.IdleLogEntity
 import com.akku.tracker.data.db.HourlyAppStatEntity
 import com.akku.tracker.data.db.HourlyDeviceStatEntity
 import com.akku.tracker.data.db.LastSnapshotEntity
@@ -26,6 +28,9 @@ import com.akku.tracker.domain.model.ChargerType
 import com.akku.tracker.domain.model.ChargingSession
 import com.akku.tracker.domain.model.DailyAppStat
 import com.akku.tracker.domain.model.DataSource
+import com.akku.tracker.domain.model.DeviceEventRecord
+import com.akku.tracker.domain.model.DeviceEventType
+import com.akku.tracker.domain.model.IdleLogEntry
 import com.akku.tracker.domain.model.ExportBackupPayload
 import com.akku.tracker.domain.model.HourlyAppStat
 import com.akku.tracker.domain.model.HourlyDeviceStat
@@ -56,6 +61,8 @@ class BatteryRepository(
     private val versionDao = database.appVersionHistoryDao()
     private val chargingDao = database.chargingSessionDao()
     private val healthDao = database.batteryHealthLogDao()
+    private val deviceEventDao = database.deviceEventDao()
+    private val idleLogDao = database.idleLogDao()
 
     fun observeAggregatedApps(startDate: String, endDate: String): Flow<List<AggregatedAppUsageRow>> =
         dailyDao.observeAggregatedUsage(startDate, endDate)
@@ -90,6 +97,54 @@ class BatteryRepository(
     fun observeTelemetrySamplesSince(hoursBack: Int = 24): Flow<List<TelemetrySample>> {
         val since = System.currentTimeMillis() - hoursBack * 3_600_000L
         return telemetryDao.observeSince(since).map { list -> list.map { it.toDomain() } }
+    }
+
+    fun observeDeviceEvents(limit: Int = 400): Flow<List<DeviceEventRecord>> =
+        deviceEventDao.observeRecent(limit).map { list -> list.map { it.toDomain() } }
+
+    fun observeIdleLogs(limit: Int = 300): Flow<List<IdleLogEntry>> =
+        idleLogDao.observeRecent(limit).map { list -> list.map { it.toDomain() } }
+
+    suspend fun recordDeviceEvent(
+        batteryPercent: Int,
+        isCharging: Boolean,
+        eventType: DeviceEventType,
+        detailText: String = "",
+        timestampMillis: Long = System.currentTimeMillis()
+    ) {
+        deviceEventDao.insert(
+            DeviceEventEntity(
+                timestampMillis = timestampMillis,
+                batteryPercent = batteryPercent.coerceIn(0, 100),
+                isCharging = isCharging,
+                eventType = eventType,
+                detailText = detailText
+            )
+        )
+        deviceEventDao.pruneOlderThan(timestampMillis - 14L * 86_400_000L)
+    }
+
+    suspend fun recordIdleLog(
+        enteringIdle: Boolean,
+        batteryPercent: Int,
+        timestampMillis: Long = System.currentTimeMillis()
+    ) {
+        idleLogDao.insert(
+            IdleLogEntity(
+                timestampMillis = timestampMillis,
+                enteringIdle = enteringIdle,
+                batteryPercent = batteryPercent.coerceIn(0, 100)
+            )
+        )
+        idleLogDao.pruneOlderThan(timestampMillis - 14L * 86_400_000L)
+    }
+
+    suspend fun clearDeviceEvents() = withContext(Dispatchers.IO) {
+        deviceEventDao.deleteAll()
+    }
+
+    suspend fun clearIdleLogs() = withContext(Dispatchers.IO) {
+        idleLogDao.deleteAll()
     }
 
     fun observeChargingSessions(): Flow<List<ChargingSession>> =
@@ -403,6 +458,8 @@ class BatteryRepository(
             versionDao.deleteAll()
             chargingDao.deleteAll()
             healthDao.deleteAll()
+            deviceEventDao.deleteAll()
+            idleLogDao.deleteAll()
         }
     }
 
@@ -541,6 +598,22 @@ class BatteryRepository(
             chargingDao.insertAll(sessions)
             versionDao.insertAllIgnore(versions)
             healthDao.insertAll(healthLogs)
+            deviceEventDao.insertAll(
+                listOf(
+                    DeviceEventEntity(timestampMillis = now - 2 * 60_000L, batteryPercent = 61, isCharging = false, eventType = DeviceEventType.SCREEN_STATUS, detailText = "SCREEN_ON"),
+                    DeviceEventEntity(timestampMillis = now - 5 * 60_000L, batteryPercent = 61, isCharging = false, eventType = DeviceEventType.SCREEN_STATUS, detailText = "SCREEN_OFF"),
+                    DeviceEventEntity(timestampMillis = now - 6 * 60_000L, batteryPercent = 61, isCharging = false, eventType = DeviceEventType.LEVEL_CHANGED, detailText = "62% -> 61%"),
+                    DeviceEventEntity(timestampMillis = now - 11 * 60_000L, batteryPercent = 62, isCharging = false, eventType = DeviceEventType.SCREEN_STATUS, detailText = "SCREEN_ON"),
+                    DeviceEventEntity(timestampMillis = now - 15 * 60_000L, batteryPercent = 62, isCharging = false, eventType = DeviceEventType.NORMAL_TEMP, detailText = "30.4 °C")
+                )
+            )
+            idleLogDao.insertAll(
+                listOf(
+                    IdleLogEntity(timestampMillis = now - 8 * 60_000L, enteringIdle = true, batteryPercent = 61),
+                    IdleLogEntity(timestampMillis = now - 19 * 60_000L, enteringIdle = true, batteryPercent = 62),
+                    IdleLogEntity(timestampMillis = now - 34 * 60_000L, enteringIdle = true, batteryPercent = 63)
+                )
+            )
         }
     }
 
@@ -628,4 +701,21 @@ private fun BatteryHealthLogEntity.toDomain() = BatteryHealthRecord(
 private fun BatteryHealthRecord.toEntity() = BatteryHealthLogEntity(
     recordedAt = recordedAt, estimatedFullCapacityMah = estimatedFullCapacityMah,
     designCapacityMah = designCapacityMah, cycleCount = cycleCount, maxTempCelsius = maxTempCelsius
+)
+
+
+private fun DeviceEventEntity.toDomain() = DeviceEventRecord(
+    id = id,
+    timestampMillis = timestampMillis,
+    batteryPercent = batteryPercent,
+    isCharging = isCharging,
+    eventType = eventType,
+    detailText = detailText
+)
+
+private fun IdleLogEntity.toDomain() = IdleLogEntry(
+    id = id,
+    timestampMillis = timestampMillis,
+    enteringIdle = enteringIdle,
+    batteryPercent = batteryPercent
 )

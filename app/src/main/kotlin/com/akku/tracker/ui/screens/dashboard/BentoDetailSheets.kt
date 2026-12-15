@@ -20,6 +20,29 @@ import com.akku.tracker.domain.model.CurrentFlowDirection
 import com.akku.tracker.domain.model.LiveChartWindow
 import com.akku.tracker.ui.components.GapAwareLiveCurrentChart
 import com.akku.tracker.ui.components.WeeklyDrainHeatmap
+import androidx.compose.foundation.background
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
+import androidx.compose.material.icons.rounded.BarChart
+import androidx.compose.material.icons.rounded.Bedtime
+import androidx.compose.material.icons.rounded.CalendarMonth
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
+import androidx.compose.material.icons.rounded.HealthAndSafety
+import androidx.compose.material.icons.rounded.Schedule
+import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.TipsAndUpdates
+import androidx.compose.material.icons.rounded.WbSunny
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
+import com.akku.tracker.ui.components.DailyDischargePillChart
+import com.akku.tracker.ui.components.ExpressiveSwitch
+import com.akku.tracker.ui.components.StateTimelineTracks
+import com.akku.tracker.ui.components.WavyProgressBar
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Arrangement
@@ -142,7 +165,10 @@ fun BentoPopupHost(
     onSetManualCapacity: (Double) -> Unit = {},
     onResetManualCapacity: () -> Unit = {},
     onRequestAiReport: () -> Unit = {},
-    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit = {}
+    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit = {},
+    onSetFullChargeReminder: (Boolean) -> Unit = {},
+    onSetBatteryInUseSince: (Long?) -> Unit = {},
+    onOpenPopup: (BentoPopup) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
@@ -176,7 +202,10 @@ fun BentoPopupHost(
             onSetManualCapacity = onSetManualCapacity,
             onResetManualCapacity = onResetManualCapacity,
             onRequestAiReport = onRequestAiReport,
-            onSetBackgroundLiveMode = onSetBackgroundLiveMode
+            onSetBackgroundLiveMode = onSetBackgroundLiveMode,
+            onSetFullChargeReminder = onSetFullChargeReminder,
+            onSetBatteryInUseSince = onSetBatteryInUseSince,
+            onOpenPopup = onOpenPopup
         )
     }
 }
@@ -208,7 +237,10 @@ fun BentoPopupContent(
     onSetManualCapacity: (Double) -> Unit = {},
     onResetManualCapacity: () -> Unit = {},
     onRequestAiReport: () -> Unit = {},
-    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit = {}
+    onSetBackgroundLiveMode: (BackgroundLiveTrackingMode) -> Unit = {},
+    onSetFullChargeReminder: (Boolean) -> Unit = {},
+    onSetBatteryInUseSince: (Long?) -> Unit = {},
+    onOpenPopup: (BentoPopup) -> Unit = {}
 ) {
     Column(
         modifier = modifier
@@ -230,7 +262,13 @@ fun BentoPopupContent(
                 )
 
                 BentoPopup.BatteryHealth -> BatteryHealthSheetBody(
-                    healthSummary = healthSummary
+                    healthSummary = healthSummary,
+                    fullChargeReminderEnabled = settingsState.prefs.fullChargeReminderEnabled,
+                    batteryInUseSinceMillis = settingsState.prefs.batteryInUseSinceMillis,
+                    onSetFullChargeReminder = onSetFullChargeReminder,
+                    onSetBatteryInUseSince = onSetBatteryInUseSince,
+                    onOpenWearExplanation = { onOpenPopup(BentoPopup.WearExplanation) },
+                    onOpenBatteryTips = { onOpenPopup(BentoPopup.BatteryTips) }
                 )
 
                 BentoPopup.WeeklySummary -> WeeklySummarySheetBody(
@@ -271,6 +309,12 @@ fun BentoPopupContent(
                     onResetTracking = onResetTracking
                 )
 
+                BentoPopup.BatteryTips -> BatteryTipsSheetBody(
+                    onOpenWearExplanation = { onOpenPopup(BentoPopup.WearExplanation) }
+                )
+
+                BentoPopup.WearExplanation -> WearExplanationSheetBody()
+
                 BentoPopup.GeneralSettings -> GeneralSettingsSheetBody(
                     settingsState = settingsState,
                     onSetProviderMode = onSetProviderMode,
@@ -299,63 +343,51 @@ private fun BatteryInfoSheetBody(
     val etaCache = overviewState.etaCache
     val telemetry = overviewState.liveTelemetry
     var windowTab by remember { mutableIntStateOf(0) }
-
-    Text(
-        text = stringResource(R.string.bento_battery_info),
-        style = MaterialTheme.typography.headlineMedium
-    )
+    var useBarChart by remember { mutableStateOf(false) }
+    var showSocInfoCard by remember { mutableStateOf(true) }
 
     Row(
         modifier = Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically
+        verticalAlignment = Alignment.Top
     ) {
-        Column {
+        Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
             Text(
                 text = "${telemetry.batteryPercent}%",
                 style = MaterialTheme.typography.displayLarge.tabular()
             )
-            val activeEta = etaCache?.currentDischargingEta()
-            val chargingEta = etaCache?.chargingEta
-            val sub = if (telemetry.isCharging) {
-                chargingEta?.target80AtMillis?.let {
-                    stringResource(
-                        R.string.eta_until_80,
-                        formatDurationMinutes(chargingEta.minutesTo80 ?: 0L),
-                        formatClockTime(it)
-                    )
-                } ?: stringResource(R.string.eta_charging_header, telemetry.batteryPercent)
-            } else if (activeEta != null) {
-                stringResource(
-                    R.string.eta_duration_clock,
-                    formatDurationMinutes(activeEta.remainingMinutes),
-                    formatClockTime(activeEta.estimatedEmptyAtMillis)
-                )
-            } else {
-                stringResource(R.string.tile_eta_no_data)
-            }
+            val delta1h = healthSummary.lastHourDeltaPercent
+            val deltaPrefix = if (delta1h > 0) "+" else ""
             Text(
-                text = sub,
-                style = MaterialTheme.typography.bodyLarge.tabular(),
+                text = stringResource(R.string.info_last_hour_delta, "$deltaPrefix$delta1h%"),
+                style = MaterialTheme.typography.bodyMedium.tabular(),
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
         }
 
         Surface(
             shape = PillShape,
-            color = if (telemetry.isCharging) {
-                MaterialTheme.colorScheme.primaryContainer
-            } else {
-                MaterialTheme.colorScheme.secondaryContainer
-            }
+            color = MaterialTheme.colorScheme.secondaryContainer
         ) {
-            Text(
-                text = stringResource(
-                    if (telemetry.isCharging) R.string.bento_state_charging else R.string.bento_state_discharging
-                ),
-                style = MaterialTheme.typography.labelLarge,
-                modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-            )
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.BatteryChargingFull,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+                Text(
+                    text = stringResource(
+                        if (telemetry.isCharging) R.string.bento_state_charging else R.string.bento_state_discharging
+                    ),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSecondaryContainer
+                )
+            }
         }
     }
 
@@ -372,10 +404,11 @@ private fun BatteryInfoSheetBody(
         }
     }
 
-    // 3-column Remaining Time Breakdown matching screenshot 4 (image_3a83aa)
+    // Remaining Time Card matching Screenshot 23
     val mixEta = etaCache?.dischargingEtas?.firstOrNull { it.mode == EtaMode.DAILY_MIX }
     val liveEta = etaCache?.dischargingEtas?.firstOrNull { it.mode == EtaMode.LIVE_TREND }
     val standbyEta = etaCache?.dischargingEtas?.firstOrNull { it.mode == EtaMode.PURE_STANDBY }
+    val learningLabel = stringResource(R.string.calibration_eta_learning)
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -384,41 +417,48 @@ private fun BatteryInfoSheetBody(
     ) {
         Column(
             modifier = Modifier.padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = stringResource(R.string.bento_remaining_time_title),
-                style = MaterialTheme.typography.titleMedium
-            )
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                val learningLabel = stringResource(R.string.calibration_eta_learning)
-                PopupStatColumn(
-                    label = stringResource(R.string.bento_total_left),
-                    value = when {
-                        mixEta == null -> "—"
-                        mixEta.confidenceLow -> learningLabel
-                        else -> formatDurationMinutes(mixEta.remainingMinutes)
-                    },
-                    modifier = Modifier.weight(1f)
+                Text(
+                    text = stringResource(R.string.bento_remaining_time_title) + " ≈",
+                    style = MaterialTheme.typography.titleMedium
                 )
-                PopupStatColumn(
-                    label = stringResource(R.string.bento_screen_on_left),
-                    value = liveEta?.let { formatDurationMinutes(it.remainingMinutes) } ?: "—",
-                    modifier = Modifier.weight(1f)
-                )
-                PopupStatColumn(
-                    label = stringResource(R.string.bento_screen_off_left),
-                    value = when {
-                        standbyEta == null -> "—"
-                        standbyEta.confidenceLow -> learningLabel
-                        else -> formatDurationMinutes(standbyEta.remainingMinutes)
-                    },
-                    modifier = Modifier.weight(1f)
+                Icon(
+                    imageVector = Icons.Rounded.Info,
+                    contentDescription = null,
+                    modifier = Modifier.size(18.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
                 )
             }
+
+            SheetMetricRow(
+                label = stringResource(R.string.bento_total_left),
+                value = when {
+                    telemetry.isCharging -> etaCache?.chargingEta?.minutesTo100?.let(::formatDurationMinutes) ?: "—"
+                    mixEta == null -> "—"
+                    mixEta.confidenceLow -> learningLabel
+                    else -> formatDurationMinutes(mixEta.remainingMinutes)
+                }
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            SheetMetricRow(
+                label = stringResource(R.string.bento_screen_on_left),
+                value = liveEta?.let { formatDurationMinutes(it.remainingMinutes) } ?: learningLabel
+            )
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+            SheetMetricRow(
+                label = stringResource(R.string.bento_screen_off_left),
+                value = when {
+                    standbyEta == null -> "—"
+                    standbyEta.confidenceLow -> learningLabel
+                    else -> formatDurationMinutes(standbyEta.remainingMinutes)
+                }
+            )
 
             if (!telemetry.isCharging && etaCache != null) {
                 SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
@@ -446,24 +486,107 @@ private fun BatteryInfoSheetBody(
         }
     }
 
-    if (healthSummary.currentSeries.isNotEmpty()) {
-        Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = ExpressiveCardShape,
-            color = MaterialTheme.colorScheme.surfaceContainerLow
+    // Discharge Curve + Line/Bar Toggle + State Timeline Tracks (matching Screenshot 23)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
                     text = stringResource(R.string.bento_power_curve),
                     style = MaterialTheme.typography.titleMedium
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Surface(
+                        shape = CircleShape,
+                        color = if (!useBarChart) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clickable { useBarChart = false }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ShowChart,
+                            contentDescription = null,
+                            tint = if (!useBarChart) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(8.dp).size(18.dp)
+                        )
+                    }
+                    Surface(
+                        shape = CircleShape,
+                        color = if (useBarChart) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.surfaceContainerHigh,
+                        modifier = Modifier.clickable { useBarChart = true }
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.BarChart,
+                            contentDescription = null,
+                            tint = if (useBarChart) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(8.dp).size(18.dp)
+                        )
+                    }
+                }
+            }
+
+            if (useBarChart && overviewState.chartPoints.isNotEmpty()) {
+                UsageTrendChart(points = overviewState.chartPoints)
+            } else {
                 LineAreaChart(
-                    points = healthSummary.currentSeries,
-                    unitSuffix = "mA",
+                    points = healthSummary.socSeries.ifEmpty { healthSummary.currentSeries },
+                    unitSuffix = if (healthSummary.socSeries.isNotEmpty()) "%" else "mA",
                     lineColor = MaterialTheme.colorScheme.primary
+                )
+            }
+
+            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.45f))
+
+            StateTimelineTracks(timeline = healthSummary.stateTimeline)
+        }
+    }
+
+    // Dismissible Material You Accent Info Card ("Akku-Ladestand")
+    AnimatedVisibility(visible = showSocInfoCard) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.primaryContainer
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.info_soc_card_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    IconButton(
+                        onClick = { showSocInfoCard = false },
+                        modifier = Modifier.size(28.dp)
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Close,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.info_soc_card_body),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
                 )
             }
         }
@@ -475,128 +598,347 @@ private fun CurrentSessionSheetBody(
     overviewState: OverviewUiState,
     healthSummary: BentoHealthAndSessionSummary
 ) {
-    Text(
-        text = stringResource(R.string.bento_current_session),
-        style = MaterialTheme.typography.headlineMedium
-    )
+    var sessionTab by remember { mutableIntStateOf(1) } // 0 = Aufladen, 1 = Entladen
+    val cap = healthSummary.estimatedCapacityMah.coerceAtLeast(1000.0)
 
-    Surface(
-        modifier = Modifier.fillMaxWidth(),
-        shape = ExpressiveCardShape,
-        color = MaterialTheme.colorScheme.surfaceContainerLow
-    ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
+    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+        val tabs = listOf(R.string.bento_state_charging, R.string.bento_state_discharging)
+        tabs.forEachIndexed { idx, res ->
+            SegmentedButton(
+                selected = sessionTab == idx,
+                onClick = { sessionTab = idx },
+                shape = SegmentedButtonDefaults.itemShape(idx, tabs.size)
             ) {
-                PopupStatColumn(
-                    label = stringResource(R.string.bento_used),
-                    value = "${healthSummary.sessionPercentDelta}% · ${formatMah(healthSummary.sessionMahDelta)}",
-                    modifier = Modifier.weight(1f)
-                )
-                PopupStatColumn(
-                    label = stringResource(R.string.bento_total_time),
-                    value = formatDurationMs(overviewState.screenOnTimeMs),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                PopupStatColumn(
-                    label = stringResource(R.string.metric_sot),
-                    value = formatDurationMs(healthSummary.sessionScreenOnMs),
-                    modifier = Modifier.weight(1f)
-                )
-                PopupStatColumn(
-                    label = stringResource(R.string.bento_screen_off_time),
-                    value = formatDurationMs(healthSummary.sessionScreenOffMs),
-                    modifier = Modifier.weight(1f)
-                )
+                Text(stringResource(res), maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }
     }
 
+    if (sessionTab == 0) {
+        // Charging session summary
+        val latestSession = healthSummary.chargingSessions.firstOrNull()
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(text = stringResource(R.string.health_charging_sessions), style = MaterialTheme.typography.titleMedium)
+                if (latestSession == null) {
+                    Text(
+                        text = stringResource(R.string.calibration_measuring),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                } else {
+                    val deltaPct = (latestSession.endLevel - latestSession.startLevel).coerceAtLeast(0)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        SessionMetricTile(
+                            title = stringResource(R.string.bento_charged),
+                            bigValue = "+$deltaPct%",
+                            subValue = formatMah(latestSession.chargedMah),
+                            modifier = Modifier.weight(1f)
+                        )
+                        SessionMetricTile(
+                            title = stringResource(R.string.bento_battery_temp),
+                            bigValue = String.format(Locale.getDefault(), "%.1f °C", latestSession.maxTempCelsius),
+                            subValue = latestSession.chargerType.name,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
+                }
+            }
+        }
+        return
+    }
+
+    // Discharging Session Breakdown matching Screenshot 24
+    val totalMs = healthSummary.sessionDurationMs.coerceAtLeast(0L)
+    val onMs = healthSummary.sessionScreenOnMs.coerceAtLeast(0L)
+    val offMs = healthSummary.sessionScreenOffMs.coerceAtLeast(0L)
+    val deepMs = healthSummary.sessionDeepSleepMs.coerceAtLeast(0L)
+    val awakeMs = healthSummary.sessionAwakeOffMs.coerceAtLeast(0L)
+
+    val onMah = healthSummary.sessionScreenOnMah
+    val offMah = healthSummary.sessionScreenOffMah
+    val totalMah = healthSummary.sessionMahDelta.coerceAtLeast(onMah + offMah)
+
+    val totalPct = (totalMah / cap) * 100.0
+    val onPct = (onMah / cap) * 100.0
+    val offPct = (offMah / cap) * 100.0
+
+    val totalH = (totalMs / 3_600_000.0).coerceAtLeast(0.05)
+    val onH = (onMs / 3_600_000.0).coerceAtLeast(0.05)
+    val offH = (offMs / 3_600_000.0).coerceAtLeast(0.05)
+
+    val totalAvgMa = (totalMah / totalH).toInt()
+    val onAvgMa = (onMah / onH).toInt()
+    val offAvgMa = (offMah / offH).toInt()
+
+    // Section 1: Gesamtzeit
+    SessionSectionHeaderRow(
+        icon = Icons.Rounded.Schedule,
+        title = stringResource(R.string.session_total_time),
+        durationText = formatDurationMs(totalMs)
+    )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SessionMetricTile(
+            title = stringResource(R.string.session_used),
+            bigValue = String.format(Locale.getDefault(), "-%.1f%%", totalPct),
+            subValue = formatMah(totalMah),
+            modifier = Modifier.weight(1f)
+        )
+        SessionMetricTile(
+            title = stringResource(R.string.session_drain_rate),
+            bigValue = String.format(Locale.getDefault(), "%.1f%%/h", totalPct / totalH),
+            subValue = "~$totalAvgMa mA",
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    // Section 2: Bildschirm an Zeit
+    SessionSectionHeaderRow(
+        icon = Icons.Rounded.WbSunny,
+        title = stringResource(R.string.session_screen_on_time),
+        durationText = formatDurationMs(onMs)
+    )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SessionMetricTile(
+            title = stringResource(R.string.session_used),
+            bigValue = String.format(Locale.getDefault(), "-%.1f%%", onPct),
+            subValue = formatMah(onMah),
+            modifier = Modifier.weight(1f)
+        )
+        SessionMetricTile(
+            title = stringResource(R.string.session_drain_rate),
+            bigValue = String.format(Locale.getDefault(), "%.1f%%/h", onPct / onH),
+            subValue = "~$onAvgMa mA",
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    // Section 3: Bildschirm aus Zeit + Tiefschlaf / Wach gehalten
+    SessionSectionHeaderRow(
+        icon = Icons.Rounded.DarkMode,
+        title = stringResource(R.string.session_screen_off_time),
+        durationText = formatDurationMs(offMs)
+    )
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SessionMetricTile(
+            title = stringResource(R.string.session_used),
+            bigValue = String.format(Locale.getDefault(), "-%.1f%%", offPct),
+            subValue = formatMah(offMah),
+            modifier = Modifier.weight(1f)
+        )
+        SessionMetricTile(
+            title = stringResource(R.string.session_drain_rate),
+            bigValue = String.format(Locale.getDefault(), "%.1f%%/h", offPct / offH),
+            subValue = "~$offAvgMa mA",
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    val offSumMs = (deepMs + awakeMs).coerceAtLeast(1L)
+    val deepSharePct = (deepMs.toDouble() / offSumMs) * 100.0
+    val awakeSharePct = 100.0 - deepSharePct
+    val deepMah = offMah * (deepSharePct / 100.0) * 0.55
+    val awakeMah = (offMah - deepMah).coerceAtLeast(0.0)
+
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SessionMetricTile(
+            title = stringResource(R.string.session_deep_sleep),
+            bigValue = formatDurationMs(deepMs),
+            subValue = "${formatMah(deepMah)} · ${String.format(Locale.getDefault(), "%.1f%%", deepSharePct)}",
+            modifier = Modifier.weight(1f)
+        )
+        SessionMetricTile(
+            title = stringResource(R.string.session_awake_off),
+            bigValue = formatDurationMs(awakeMs),
+            subValue = "${formatMah(awakeMah)} · ${String.format(Locale.getDefault(), "%.1f%%", awakeSharePct)}",
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    // Section 4: Zeitaufteilung segmented bar
+    Text(
+        text = stringResource(R.string.session_time_split),
+        style = MaterialTheme.typography.titleMedium
+    )
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = ExpressiveCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
         Column(
-            modifier = Modifier.padding(18.dp),
+            modifier = Modifier.padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            Text(
-                text = stringResource(R.string.health_context_split_title),
-                style = MaterialTheme.typography.titleMedium
-            )
+            val totalSpan = (onMs + awakeMs + deepMs).coerceAtLeast(1L).toFloat()
+            val onW = (onMs / totalSpan).coerceAtLeast(0.04f)
+            val awakeW = (awakeMs / totalSpan).coerceAtLeast(0.04f)
+            val deepW = (deepMs / totalSpan).coerceAtLeast(0.04f)
+            val cOn = MaterialTheme.colorScheme.primary
+            val cAwake = MaterialTheme.colorScheme.secondary
+            val cDeep = MaterialTheme.colorScheme.primaryContainer
+
             Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                PopupStatColumn(
-                    label = stringResource(R.string.context_on_battery),
-                    value = formatMah(healthSummary.onBatteryMahTotal),
-                    modifier = Modifier.weight(1f)
-                )
-                PopupStatColumn(
-                    label = stringResource(R.string.context_on_charger),
-                    value = formatMah(healthSummary.onChargerMahTotal),
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            val total = (healthSummary.onBatteryMahTotal + healthSummary.onChargerMahTotal).coerceAtLeast(1.0)
-            LinearProgressIndicator(
-                progress = { (healthSummary.onBatteryMahTotal / total).toFloat().coerceIn(0f, 1f) },
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(8.dp)
-                    .clip(PillShape)
+                    .height(10.dp),
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Box(modifier = Modifier.weight(onW).height(10.dp).clip(PillShape).background(cOn))
+                Box(modifier = Modifier.weight(awakeW).height(10.dp).clip(PillShape).background(cAwake))
+                Box(modifier = Modifier.weight(deepW).height(10.dp).clip(PillShape).background(cDeep))
+            }
+
+            SessionLegendRow(color = cOn, label = stringResource(R.string.bento_screen_on), value = formatDurationMs(onMs))
+            SessionLegendRow(color = cAwake, label = stringResource(R.string.session_awake_off), value = formatDurationMs(awakeMs))
+            SessionLegendRow(color = cDeep, label = stringResource(R.string.session_deep_sleep), value = formatDurationMs(deepMs))
+        }
+    }
+}
+
+@Composable
+private fun SessionSectionHeaderRow(
+    icon: ImageVector,
+    title: String,
+    durationText: String
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.secondaryContainer) {
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSecondaryContainer,
+                    modifier = Modifier.padding(7.dp).size(18.dp)
+                )
+            }
+            Text(text = title, style = MaterialTheme.typography.titleMedium)
+        }
+        Text(
+            text = durationText,
+            style = MaterialTheme.typography.titleSmall.tabular(),
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+    }
+}
+
+@Composable
+private fun SessionMetricTile(
+    title: String,
+    bigValue: String,
+    subValue: String,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier,
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(
+            modifier = Modifier.padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Text(
+                text = title,
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = bigValue,
+                style = MaterialTheme.typography.headlineSmall.tabular(),
+                fontWeight = FontWeight.Bold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = subValue,
+                style = MaterialTheme.typography.labelMedium.tabular(),
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
             )
         }
     }
 }
 
 @Composable
-private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) {
+private fun SessionLegendRow(color: Color, label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Box(modifier = Modifier.size(10.dp).clip(CircleShape).background(color))
+            Text(text = label, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(text = value, style = MaterialTheme.typography.bodyMedium.tabular(), fontWeight = FontWeight.Medium)
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun BatteryHealthSheetBody(
+    healthSummary: BentoHealthAndSessionSummary,
+    fullChargeReminderEnabled: Boolean,
+    batteryInUseSinceMillis: Long?,
+    onSetFullChargeReminder: (Boolean) -> Unit,
+    onSetBatteryInUseSince: (Long?) -> Unit,
+    onOpenWearExplanation: () -> Unit,
+    onOpenBatteryTips: () -> Unit
+) {
     var showWhy by remember { mutableStateOf(false) }
+    var showChargeTipBanner by remember { mutableStateOf(true) }
+    var showInUseDatePicker by remember { mutableStateOf(false) }
     val cal = healthSummary.calibration
+    val wear = healthSummary.wearSummary
 
-    Text(
-        text = stringResource(R.string.bento_battery_health),
-        style = MaterialTheme.typography.headlineMedium
-    )
+    if (showInUseDatePicker) {
+        val pickerState = rememberDatePickerState(initialSelectedDateMillis = batteryInUseSinceMillis ?: System.currentTimeMillis())
+        DatePickerDialog(
+            onDismissRequest = { showInUseDatePicker = false },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        onSetBatteryInUseSince(pickerState.selectedDateMillis)
+                        showInUseDatePicker = false
+                    }
+                ) { Text(stringResource(R.string.action_apply)) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showInUseDatePicker = false }) { Text(stringResource(R.string.action_cancel)) }
+            }
+        ) {
+            DatePicker(state = pickerState)
+        }
+    }
 
+    Text(text = stringResource(R.string.bento_battery_health), style = MaterialTheme.typography.headlineMedium)
+
+    // Hero Health Readout + Calibration Honesty
     AnimatedContent(targetState = cal.isHealthCalibrated, label = "health_cal_state") { calibrated ->
         if (calibrated) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Text(
-                    text = "${healthSummary.healthPercent}%",
-                    style = MaterialTheme.typography.displayLarge.tabular()
-                )
-                Surface(
-                    shape = PillShape,
-                    color = MaterialTheme.colorScheme.primaryContainer
-                ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(text = "${healthSummary.healthPercent}%", style = MaterialTheme.typography.displayLarge.tabular())
+                Surface(shape = PillShape, color = MaterialTheme.colorScheme.primaryContainer) {
                     Row(
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(
-                            imageVector = Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.size(14.dp)
-                        )
+                        Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(14.dp))
                         Text(
                             text = stringResource(R.string.bento_verified),
                             style = MaterialTheme.typography.labelMedium,
@@ -611,15 +953,8 @@ private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) 
                 shape = ExpressiveCardShape,
                 color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f)
             ) {
-                Column(
-                    modifier = Modifier.padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.calibration_measuring),
-                        style = MaterialTheme.typography.headlineSmall,
-                        fontWeight = FontWeight.Bold
-                    )
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(text = stringResource(R.string.calibration_measuring), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
                     Text(
                         text = stringResource(
                             R.string.calibration_charges_progress,
@@ -631,13 +966,8 @@ private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) 
                         color = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                     LinearProgressIndicator(
-                        progress = {
-                            (cal.completedQualifyingCharges.toFloat() / cal.requiredQualifyingCharges.coerceAtLeast(1)).coerceIn(0.05f, 1f)
-                        },
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(6.dp)
-                            .clip(PillShape)
+                        progress = { (cal.completedQualifyingCharges.toFloat() / cal.requiredQualifyingCharges.coerceAtLeast(1)).coerceIn(0.05f, 1f) },
+                        modifier = Modifier.fillMaxWidth().height(6.dp).clip(PillShape)
                     )
                 }
             }
@@ -646,18 +976,12 @@ private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) 
 
     Text(
         text = "${formatMah(healthSummary.estimatedCapacityMah)} / ${formatMah(healthSummary.designCapacityMah)} · " +
-            stringResource(R.string.health_cycles) + ": " +
-            String.format(Locale.getDefault(), "%.1f", healthSummary.cycleCount),
-        style = MaterialTheme.typography.bodyLarge.tabular(),
+            stringResource(R.string.capacity_source_label, healthSummary.capacitySource.name),
+        style = MaterialTheme.typography.bodyMedium.tabular(),
         color = MaterialTheme.colorScheme.onSurfaceVariant
     )
 
-    Text(
-        text = stringResource(R.string.capacity_source_label, healthSummary.capacitySource.name),
-        style = MaterialTheme.typography.labelMedium,
-        color = MaterialTheme.colorScheme.primary
-    )
-
+    // Expandable "Warum liegt der Akkuzustand unter 100%?"
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -672,18 +996,11 @@ private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) 
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.weight(1f)) {
                     Icon(Icons.Rounded.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Text(text = stringResource(R.string.bento_health_why_title), style = MaterialTheme.typography.titleMedium)
                 }
-                Icon(
-                    imageVector = if (showWhy) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
-                    contentDescription = null
-                )
+                Icon(imageVector = if (showWhy) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore, contentDescription = null)
             }
             AnimatedVisibility(visible = showWhy) {
                 Text(
@@ -696,15 +1013,216 @@ private fun BatteryHealthSheetBody(healthSummary: BentoHealthAndSessionSummary) 
         }
     }
 
+    // Charging Quality Trend Card (matching Screenshot 19: "Qualitätstrend - Aufladen")
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = ExpressiveCardShape,
         color = MaterialTheme.colorScheme.surfaceContainerLow
     ) {
-        Column(
-            modifier = Modifier.padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = stringResource(R.string.health_quality_trend_title), style = MaterialTheme.typography.titleMedium)
+            Text(
+                text = stringResource(R.string.health_quality_trend_desc),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            if (wear.qualityTrendPoints.size >= 2) {
+                LineAreaChart(
+                    points = wear.qualityTrendPoints.map { LineSeriesPoint(it.first, it.second) },
+                    unitSuffix = "/100",
+                    lineColor = MaterialTheme.colorScheme.primary
+                )
+            } else {
+                Text(
+                    text = stringResource(R.string.health_not_enough_data),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(vertical = 18.dp)
+                )
+            }
+        }
+    }
+
+    // 2x2 Bento Grid: "In die Schätzung einbezogene Sitzungen" (Screenshot 19)
+    Text(text = stringResource(R.string.health_sessions_included_title), style = MaterialTheme.typography.titleMedium)
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SessionMetricTile(
+            title = stringResource(R.string.health_sessions_count),
+            bigValue = "${wear.qualifyingSessionsCount}",
+            subValue = "${healthSummary.chargingSessions.size} total",
+            modifier = Modifier.weight(1f)
+        )
+        SessionMetricTile(
+            title = stringResource(R.string.bento_charged),
+            bigValue = "${wear.totalChargedPercent}%",
+            subValue = formatMah(wear.totalChargedMah),
+            modifier = Modifier.weight(1f)
+        )
+    }
+    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        SessionMetricTile(
+            title = stringResource(R.string.health_last_full_charge),
+            bigValue = wear.lastFullChargeMillis?.let { formatDateTime(it).take(10) } ?: "—",
+            subValue = "100%",
+            modifier = Modifier.weight(1f)
+        )
+        SessionMetricTile(
+            title = stringResource(R.string.health_valid_for_eval),
+            bigValue = if (cal.isHealthCalibrated) stringResource(R.string.bento_verified) else "${cal.completedQualifyingCharges}/${cal.requiredQualifyingCharges}",
+            subValue = "≥ 20% Hub",
+            modifier = Modifier.weight(1f)
+        )
+    }
+
+    // Full Charge Reminder Toggle + Dismissible Calibration Tip Card (Screenshot 19)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
         ) {
+            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(text = stringResource(R.string.health_full_charge_reminder_title), style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.SemiBold)
+                Text(text = stringResource(R.string.health_full_charge_reminder_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            ExpressiveSwitch(checked = fullChargeReminderEnabled, onCheckedChange = onSetFullChargeReminder)
+        }
+    }
+
+    AnimatedVisibility(visible = showChargeTipBanner && fullChargeReminderEnabled) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.primaryContainer
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.health_full_charge_reminder_title),
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer
+                    )
+                    IconButton(onClick = { showChargeTipBanner = false }, modifier = Modifier.size(26.dp)) {
+                        Icon(Icons.Rounded.Close, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(16.dp))
+                    }
+                }
+                Text(
+                    text = stringResource(R.string.health_full_charge_tip_body),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer
+                )
+            }
+        }
+    }
+
+    // "Akku in Gebrauch seit" clickable card
+    val dateFmt = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.getDefault()) }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable { showInUseDatePicker = true },
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Icon(Icons.Rounded.CalendarMonth, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = stringResource(R.string.health_in_use_since), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(
+                    text = batteryInUseSinceMillis?.let {
+                        Instant.ofEpochMilli(it).atZone(ZoneId.systemDefault()).toLocalDate().format(dateFmt)
+                    } ?: stringResource(R.string.health_not_set),
+                    style = MaterialTheme.typography.titleMedium.tabular(),
+                    fontWeight = FontWeight.SemiBold
+                )
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    // "Akkuzyklen: Zyklen vs. Verschleiß" Card (Screenshots 19 & 21)
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(text = stringResource(R.string.health_battery_cycles_title), style = MaterialTheme.typography.titleMedium)
+                IconButton(onClick = onOpenWearExplanation, modifier = Modifier.size(30.dp)) {
+                    Icon(Icons.Rounded.Info, contentDescription = stringResource(R.string.wear_explain_title), tint = MaterialTheme.colorScheme.primary)
+                }
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PopupStatColumn(
+                    label = stringResource(R.string.health_cycles),
+                    value = String.format(Locale.getDefault(), "%.1f", healthSummary.cycleCount),
+                    modifier = Modifier.weight(1f)
+                )
+                PopupStatColumn(
+                    label = stringResource(R.string.health_wear_label),
+                    value = String.format(Locale.getDefault(), "%.2f", wear.weightedWearCycles),
+                    modifier = Modifier.weight(1f)
+                )
+                PopupStatColumn(
+                    label = stringResource(R.string.health_battery_type),
+                    value = "Li-ion",
+                    modifier = Modifier.weight(1f)
+                )
+            }
+            TextButton(onClick = onOpenWearExplanation) {
+                Text(stringResource(R.string.wear_explain_cta))
+            }
+        }
+    }
+
+    // "Akkupflege" Care Tips Link Card
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onOpenBatteryTips),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(16.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                Icon(Icons.Rounded.HealthAndSafety, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(8.dp).size(20.dp))
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(text = stringResource(R.string.health_battery_care_title), style = MaterialTheme.typography.titleMedium)
+                Text(text = stringResource(R.string.health_battery_care_desc), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, contentDescription = null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text(text = stringResource(R.string.range_30d), style = MaterialTheme.typography.titleMedium)
             HealthScatterTrendChart(healthPoints = healthSummary.healthSeries)
         }
@@ -819,6 +1337,26 @@ private fun WeeklySummarySheetBody(
                 } ?: "—",
                 modifier = Modifier.weight(1f)
             )
+        }
+    }
+
+    // 3b. Daily Discharge Rounded Pill Bars (matching Screenshot 22)
+    if (healthSummary.weeklyDualBars.isNotEmpty()) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Column(
+                modifier = Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.report_daily_discharge_title),
+                    style = MaterialTheme.typography.titleMedium
+                )
+                DailyDischargePillChart(days = healthSummary.weeklyDualBars)
+            }
         }
     }
 
@@ -1023,49 +1561,61 @@ private fun WeeklySummarySheetBody(
 
     if (report.topApps.isNotEmpty()) {
         Text(text = stringResource(R.string.report_top_apps), style = MaterialTheme.typography.titleLarge)
+        val maxAppMah = report.topApps.maxOfOrNull { it.onBatteryMah }?.coerceAtLeast(1.0) ?: 1.0
         report.topApps.take(5).forEach { app ->
             val fgHours = (app.foregroundTimeMs / 3_600_000.0).coerceAtLeast(0.01)
             val rateMahH = app.foregroundMah / fgHours
+            val relProgress = (app.onBatteryMah / maxAppMah).toFloat().coerceIn(0.06f, 1f)
             Surface(
                 modifier = Modifier.fillMaxWidth(),
                 shape = ListItemCardShape,
                 color = MaterialTheme.colorScheme.surfaceContainerLow
             ) {
-                Row(
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
                     Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                        modifier = Modifier.weight(1f)
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        AppIcon(
-                            packageName = app.packageName,
-                            appLabel = app.appLabelCache,
-                            isUninstalled = app.isUninstalled,
-                            size = 32.dp
-                        )
-                        Column {
-                            Text(
-                                text = app.appLabelCache,
-                                style = MaterialTheme.typography.titleSmall,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            AppIcon(
+                                packageName = app.packageName,
+                                appLabel = app.appLabelCache,
+                                isUninstalled = app.isUninstalled,
+                                size = 34.dp
                             )
-                            Text(
-                                text = "${formatDurationMs(app.foregroundTimeMs)} · ${formatMahPerHour(rateMahH)}",
-                                style = MaterialTheme.typography.labelMedium.tabular(),
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
+                            Column {
+                                Text(
+                                    text = app.appLabelCache,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                Text(
+                                    text = "${formatDurationMs(app.foregroundTimeMs)} · ${formatMahPerHour(rateMahH)}",
+                                    style = MaterialTheme.typography.labelMedium.tabular(),
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
                         }
+                        Text(
+                            text = formatMah(app.onBatteryMah),
+                            style = MaterialTheme.typography.titleSmall.tabular(),
+                            fontWeight = FontWeight.SemiBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
-                    Text(
-                        text = formatMah(app.onBatteryMah),
-                        style = MaterialTheme.typography.titleSmall.tabular(),
+                    WavyProgressBar(
+                        progress = relProgress,
                         color = MaterialTheme.colorScheme.primary
                     )
                 }
@@ -2101,5 +2651,120 @@ private fun SheetLanguagePicker(
                 }
             }
         }
+    }
+}
+
+
+@Composable
+private fun WearExplanationSheetBody() {
+    Text(
+        text = stringResource(R.string.wear_explain_title),
+        style = MaterialTheme.typography.headlineMedium
+    )
+    Text(
+        text = stringResource(R.string.wear_explain_intro),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant
+    )
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = stringResource(R.string.wear_used_heading), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(text = stringResource(R.string.wear_used_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.surfaceContainerLow
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(text = stringResource(R.string.wear_weighted_heading), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(text = stringResource(R.string.wear_weighted_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.65f)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(text = stringResource(R.string.wear_zones_heading), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Text(text = "• " + stringResource(R.string.wear_zone_0_50), style = MaterialTheme.typography.bodyMedium)
+            Text(text = "• " + stringResource(R.string.wear_zone_50_80), style = MaterialTheme.typography.bodyMedium)
+            Text(text = "• " + stringResource(R.string.wear_zone_80_90), style = MaterialTheme.typography.bodyMedium)
+            Text(text = "• " + stringResource(R.string.wear_zone_90_100), style = MaterialTheme.typography.bodyMedium)
+        }
+    }
+
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = ExpressiveCardShape,
+        color = MaterialTheme.colorScheme.primaryContainer
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(
+                text = stringResource(R.string.wear_example_heading),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+            Text(
+                text = stringResource(R.string.wear_example_body),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer
+            )
+        }
+    }
+}
+
+@Composable
+private fun BatteryTipsSheetBody(
+    onOpenWearExplanation: () -> Unit
+) {
+    Text(
+        text = stringResource(R.string.tips_all_title),
+        style = MaterialTheme.typography.headlineMedium
+    )
+    val tips = listOf(
+        R.string.tip_fast_charge_title to R.string.tip_fast_charge_body,
+        R.string.tip_80_limit_title to R.string.tip_80_limit_body,
+        R.string.tip_heat_title to R.string.tip_heat_body,
+        R.string.tip_deep_discharge_title to R.string.tip_deep_discharge_body
+    )
+    tips.forEach { (titleRes, bodyRes) ->
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            shape = ExpressiveCardShape,
+            color = MaterialTheme.colorScheme.surfaceContainerLow
+        ) {
+            Row(
+                modifier = Modifier.padding(16.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalAlignment = Alignment.Top
+            ) {
+                Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                    Icon(
+                        imageVector = Icons.Rounded.TipsAndUpdates,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(8.dp).size(18.dp)
+                    )
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(text = stringResource(titleRes), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text(text = stringResource(bodyRes), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    FilledTonalButton(onClick = onOpenWearExplanation, modifier = Modifier.fillMaxWidth()) {
+        Text(stringResource(R.string.wear_explain_cta))
     }
 }

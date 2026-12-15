@@ -6,6 +6,7 @@ import androidx.room.PrimaryKey
 import com.akku.tracker.domain.model.AppUsageColorGroup
 import com.akku.tracker.domain.model.ChargerType
 import com.akku.tracker.domain.model.DataSource
+import com.akku.tracker.domain.model.DeviceEventType
 import com.akku.tracker.domain.model.NetworkType
 
 @Entity(
@@ -139,4 +140,32 @@ data class BatteryHealthLogEntity(
     val designCapacityMah: Double,
     val cycleCount: Double,
     val maxTempCelsius: Float
+)
+
+
+@Entity(
+    tableName = "device_events",
+    indices = [
+        Index(value = ["timestampMillis"]),
+        Index(value = ["eventType"])
+    ]
+)
+data class DeviceEventEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val timestampMillis: Long,
+    val batteryPercent: Int,
+    val isCharging: Boolean,
+    val eventType: DeviceEventType,
+    val detailText: String
+)
+
+@Entity(
+    tableName = "idle_log",
+    indices = [Index(value = ["timestampMillis"])]
+)
+data class IdleLogEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0L,
+    val timestampMillis: Long,
+    val enteringIdle: Boolean,
+    val batteryPercent: Int
 )

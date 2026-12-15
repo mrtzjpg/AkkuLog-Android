@@ -16,6 +16,7 @@ import com.akku.tracker.domain.model.DataSource
 import com.akku.tracker.domain.model.DetectedBatteryCapacity
 import com.akku.tracker.domain.model.EtaMode
 import com.akku.tracker.domain.model.EtaSnapshotCache
+import com.akku.tracker.domain.model.OverlaySettings
 import com.akku.tracker.domain.model.PowerProfile
 import com.akku.tracker.domain.model.ProviderMode
 import kotlinx.coroutines.flow.Flow
@@ -43,7 +44,11 @@ data class UserPreferences(
     val hardwareCycleCount: Double? = null,
     val lastActiveSource: DataSource = DataSource.STANDARD_API,
     val lastSnapshotMillis: Long = 0L,
-    val lastFallbackReason: String? = null
+    val lastFallbackReason: String? = null,
+    val overlaySettings: OverlaySettings = OverlaySettings(),
+    val fullChargeReminderEnabled: Boolean = true,
+    val batteryInUseSinceMillis: Long? = null,
+    val dailyTipDismissedDateIso: String? = null
 ) {
     val effectiveDesignCapacityMah: Double
         get() = manualCapacityOverrideMah?.takeIf { it in 1000.0..20000.0 } ?: designCapacityMah
@@ -84,7 +89,13 @@ class PreferencesRepository(private val context: Context) {
                 runCatching { DataSource.valueOf(it) }.getOrNull()
             } ?: DataSource.STANDARD_API,
             lastSnapshotMillis = prefs[KEY_LAST_SNAPSHOT_MS] ?: 0L,
-            lastFallbackReason = prefs[KEY_LAST_FALLBACK_REASON]
+            lastFallbackReason = prefs[KEY_LAST_FALLBACK_REASON],
+            overlaySettings = prefs[KEY_OVERLAY_SETTINGS]?.let { raw ->
+                runCatching { json.decodeFromString<OverlaySettings>(raw) }.getOrNull()
+            } ?: OverlaySettings(),
+            fullChargeReminderEnabled = prefs[KEY_FULL_CHARGE_REMINDER] ?: true,
+            batteryInUseSinceMillis = prefs[KEY_BATTERY_IN_USE_SINCE],
+            dailyTipDismissedDateIso = prefs[KEY_DAILY_TIP_DISMISSED_DATE]
         )
     }
 
@@ -208,6 +219,28 @@ class PreferencesRepository(private val context: Context) {
         }
     }
 
+    suspend fun updateOverlaySettings(settings: OverlaySettings) {
+        context.akkuDataStore.edit { it[KEY_OVERLAY_SETTINGS] = json.encodeToString(settings) }
+    }
+
+    suspend fun setFullChargeReminderEnabled(enabled: Boolean) {
+        context.akkuDataStore.edit { it[KEY_FULL_CHARGE_REMINDER] = enabled }
+    }
+
+    suspend fun setBatteryInUseSinceMillis(millis: Long?) {
+        context.akkuDataStore.edit { prefs ->
+            if (millis == null) prefs.remove(KEY_BATTERY_IN_USE_SINCE)
+            else prefs[KEY_BATTERY_IN_USE_SINCE] = millis
+        }
+    }
+
+    suspend fun setDailyTipDismissedDate(dateIso: String?) {
+        context.akkuDataStore.edit { prefs ->
+            if (dateIso == null) prefs.remove(KEY_DAILY_TIP_DISMISSED_DATE)
+            else prefs[KEY_DAILY_TIP_DISMISSED_DATE] = dateIso
+        }
+    }
+
     suspend fun savePowerProfiles(profiles: List<PowerProfile>) {
         context.akkuDataStore.edit { it[KEY_POWER_PROFILES] = json.encodeToString(profiles) }
     }
@@ -245,5 +278,9 @@ class PreferencesRepository(private val context: Context) {
         private val KEY_POWER_PROFILES = stringPreferencesKey("power_profiles")
         private val KEY_ACTIVE_CHARGE_START_UAH = longPreferencesKey("active_charge_start_uah")
         private val KEY_SCREEN_OFF_ELEVATED_START_MS = longPreferencesKey("screen_off_elevated_start_ms")
+        private val KEY_OVERLAY_SETTINGS = stringPreferencesKey("overlay_settings_json")
+        private val KEY_FULL_CHARGE_REMINDER = booleanPreferencesKey("full_charge_reminder_enabled")
+        private val KEY_BATTERY_IN_USE_SINCE = longPreferencesKey("battery_in_use_since_ms")
+        private val KEY_DAILY_TIP_DISMISSED_DATE = stringPreferencesKey("daily_tip_dismissed_date")
     }
 }

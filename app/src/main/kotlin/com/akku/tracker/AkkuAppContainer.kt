@@ -4,6 +4,7 @@ import android.content.Context
 import com.akku.tracker.data.db.AkkuDatabase
 import com.akku.tracker.data.prefs.PreferencesRepository
 import com.akku.tracker.data.provider.BatteryCapacityDetector
+import com.akku.tracker.data.provider.BluetoothBatteryInspector
 import com.akku.tracker.data.provider.DeviceHardwareSampler
 import com.akku.tracker.data.provider.HybridBatteryProvider
 import com.akku.tracker.data.provider.InstalledAppsInspector
@@ -23,6 +24,7 @@ class AkkuAppContainer(context: Context) {
     val database: AkkuDatabase = AkkuDatabase.build(context)
     val preferencesRepository = PreferencesRepository(context)
     val appsInspector = InstalledAppsInspector(context)
+    val bluetoothInspector = BluetoothBatteryInspector(context)
     val hardwareSampler = DeviceHardwareSampler(context)
     val shizukuBridge = ShizukuBridge(context)
     val shizukuPowerActionsManager = ShizukuPowerActionsManager(shizukuBridge)

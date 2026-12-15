@@ -5,6 +5,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.akku.tracker.AkkuAppContainer
+import com.akku.tracker.domain.engine.BatteryWearEngine
 import com.akku.tracker.domain.engine.DrainCauseCorrelator
 import com.akku.tracker.domain.engine.InstantBatteryReportEngine
 import com.akku.tracker.domain.model.BatteryHealthRecord
@@ -12,6 +13,8 @@ import com.akku.tracker.domain.model.CalibrationProgress
 import com.akku.tracker.domain.model.CapacitySource
 import com.akku.tracker.domain.model.ChargingSession
 import com.akku.tracker.domain.model.DailyAppStat
+import com.akku.tracker.domain.model.DeviceEventRecord
+import com.akku.tracker.domain.model.IdleLogEntry
 import com.akku.tracker.domain.model.HourlyAppStat
 import com.akku.tracker.domain.model.HourlyDeviceStat
 import com.akku.tracker.domain.model.InstantBatteryReport
@@ -62,14 +65,27 @@ data class BatteryHealthUiState(
 class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewModel() {
 
     private val correlator = DrainCauseCorrelator()
+    private val wearEngine = BatteryWearEngine()
     private val reportEngine = InstantBatteryReportEngine()
     private val aiReportStateFlow = MutableStateFlow<AiReportUiState>(AiReportUiState.Idle)
+
+    private data class ExtraTelemetryBundle(
+        val samples: List<TelemetrySample>,
+        val hourlyApps: List<HourlyAppStat>,
+        val dailyApps: List<DailyAppStat>,
+        val deviceEvents: List<DeviceEventRecord>,
+        val idleLogs: List<IdleLogEntry>
+    )
 
     private val telemetryAndAppsFlow = combine(
         container.batteryRepository.observeTelemetrySamplesSince(hoursBack = 168),
         container.batteryRepository.observeHourlyAppStatsSince(hoursBack = 168),
-        container.batteryRepository.observeDailyStatsSince(daysBack = 14)
-    ) { samples, hourlyApps, dailyApps -> Triple(samples, hourlyApps, dailyApps) }
+        container.batteryRepository.observeDailyStatsSince(daysBack = 14),
+        container.batteryRepository.observeDeviceEvents(400),
+        container.batteryRepository.observeIdleLogs(300)
+    ) { samples, hourlyApps, dailyApps, events, idleLogs ->
+        ExtraTelemetryBundle(samples, hourlyApps, dailyApps, events, idleLogs)
+    }
 
     val uiState: StateFlow<BatteryHealthUiState> = combine(
         container.batteryRepository.observeBatteryHealthLogs(),
@@ -89,7 +105,10 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
         val contextSplit = values[3] as com.akku.tracker.data.db.ContextEnergySplitRow
         val prefs = values[4] as com.akku.tracker.data.prefs.UserPreferences
         @Suppress("UNCHECKED_CAST")
-        val (telemetrySamples, hourlyApps, dailyApps) = values[5] as Triple<List<TelemetrySample>, List<HourlyAppStat>, List<DailyAppStat>>
+        val extraBundle = values[5] as ExtraTelemetryBundle
+        val telemetrySamples = extraBundle.samples
+        val hourlyApps = extraBundle.hourlyApps
+        val dailyApps = extraBundle.dailyApps
         val aiReportState = values[6] as AiReportUiState
 
         val latest = healthLogs.firstOrNull()
@@ -205,6 +224,37 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
             zoneId = zone
         )
 
+        val nowMs = System.currentTimeMillis()
+        val wearSummary = wearEngine.summarizeSessions(sessions, zone)
+        val last24hStart = nowMs - 24 * 3_600_000L
+        val stateTimeline = wearEngine.buildStateTimeline(telemetrySamples, last24hStart, nowMs)
+
+        val todayOnMah = todayHours.filter { !it.isCharging }.sumOf { it.screenOnMah }
+        val todayOffMah = todayHours.filter { !it.isCharging }.sumOf { it.screenOffMah }
+        val samplesTodayOff = telemetrySamples.filter {
+            it.timestampMillis >= today.atStartOfDay(zone).toInstant().toEpochMilli() && !it.isScreenOn
+        }
+        val idleRatio = if (samplesTodayOff.isNotEmpty()) {
+            (samplesTodayOff.count { it.isDeviceIdleMode }.toDouble() / samplesTodayOff.size).coerceIn(0.15, 0.92)
+        } else 0.72
+        val deepSleepMs = (sessionScreenOffMs * idleRatio).toLong()
+        val awakeOffMs = (sessionScreenOffMs - deepSleepMs).coerceAtLeast(0L)
+
+        val last24hHours = hourly.filter { it.timestampHour >= last24hStart }
+        val last24hUsedPct = ((last24hHours.filter { !it.isCharging }.sumOf { it.screenOnMah + it.screenOffMah } / estimatedMah.coerceAtLeast(1000.0)) * 100.0).roundToInt()
+        val last24hChgPct = sessions.filter { it.endTime >= last24hStart }.sumOf { (it.endLevel - it.startLevel).coerceAtLeast(0) }
+        val lastHourSample = telemetrySamples.lastOrNull { it.timestampMillis <= nowMs - 3_600_000L }
+        val lastHourDeltaPct = if (lastHourSample != null) (liveSample.batteryLevelPercent - lastHourSample.batteryPercent) else 0
+
+        val socSeries = telemetrySamples.filter { it.timestampMillis >= last24hStart }.takeLast(24).map { s ->
+            LineSeriesPoint(Instant.ofEpochMilli(s.timestampMillis).atZone(zone).toLocalTime().format(timeFmt), s.batteryPercent.toFloat())
+        }.ifEmpty {
+            listOf(
+                LineSeriesPoint("Now", liveSample.batteryLevelPercent.toFloat()),
+                LineSeriesPoint("Now", liveSample.batteryLevelPercent.toFloat())
+            )
+        }
+
         val bentoSummary = BentoHealthAndSessionSummary(
             estimatedCapacityMah = estimatedMah,
             designCapacityMah = designMah,
@@ -219,20 +269,32 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
             sessionRatePercentPerHour = sessionRatePct,
             sessionScreenOnMs = sessionScreenOnMs,
             sessionScreenOffMs = sessionScreenOffMs,
+            sessionScreenOnMah = todayOnMah,
+            sessionScreenOffMah = todayOffMah,
+            sessionDeepSleepMs = deepSleepMs,
+            sessionAwakeOffMs = awakeOffMs,
+            last24hUsedPercent = last24hUsedPct,
+            last24hChargedPercent = last24hChgPct,
+            lastHourDeltaPercent = lastHourDeltaPct,
             onBatteryMahTotal = contextSplit.onBatteryMah,
             onChargerMahTotal = contextSplit.onChargerMah,
             minTempCelsius = minTemp,
             maxTempCelsius = maxTemp,
             currentSeries = currentSeries,
             tempSeries = tempSeries,
+            socSeries = socSeries,
             healthSeries = healthSeries,
             weeklyDualBars = dualBars,
             totalChargedPercentWeek = dualBars.sumOf { it.chargedPercent.toInt() },
             totalDischargedPercentWeek = dualBars.sumOf { it.dischargedPercent.toInt() },
             chargingSessions = sessions,
+            wearSummary = wearSummary,
+            stateTimeline = stateTimeline,
             correlatedFindings = correlatedFindings,
             instantReport = instantReport,
-            aiReportState = aiReportState
+            aiReportState = aiReportState,
+            deviceEvents = extraBundle.deviceEvents,
+            idleLogs = extraBundle.idleLogs
         )
 
         BatteryHealthUiState(
@@ -275,6 +337,14 @@ class BatteryHealthViewModel(private val container: AkkuAppContainer) : ViewMode
     }
 
     fun resetAiReportState() { aiReportStateFlow.value = AiReportUiState.Idle }
+
+    fun clearIdleLogs() {
+        viewModelScope.launch { container.batteryRepository.clearIdleLogs() }
+    }
+
+    fun clearDeviceEvents() {
+        viewModelScope.launch { container.batteryRepository.clearDeviceEvents() }
+    }
 
     class Factory(private val container: AkkuAppContainer) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")

@@ -4,6 +4,7 @@ import androidx.room.TypeConverter
 import com.akku.tracker.domain.model.AppUsageColorGroup
 import com.akku.tracker.domain.model.ChargerType
 import com.akku.tracker.domain.model.DataSource
+import com.akku.tracker.domain.model.DeviceEventType
 import com.akku.tracker.domain.model.NetworkType
 
 class Converters {
@@ -35,4 +36,11 @@ class Converters {
     @TypeConverter
     fun toColorGroup(value: String): AppUsageColorGroup =
         runCatching { AppUsageColorGroup.valueOf(value) }.getOrDefault(AppUsageColorGroup.OTHER)
+
+    @TypeConverter
+    fun fromDeviceEventType(value: DeviceEventType): String = value.name
+
+    @TypeConverter
+    fun toDeviceEventType(value: String): DeviceEventType =
+        runCatching { DeviceEventType.valueOf(value) }.getOrDefault(DeviceEventType.LEVEL_CHANGED)
 }

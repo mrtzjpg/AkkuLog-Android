@@ -14,10 +14,13 @@ import com.akku.tracker.data.log.AppLogger
 import com.akku.tracker.data.prefs.UserPreferences
 import com.akku.tracker.data.shizuku.ShizukuAvailability
 import com.akku.tracker.data.shizuku.ShizukuDiagnostics
+import com.akku.tracker.data.provider.PairedBluetoothDeviceInfo
 import com.akku.tracker.domain.model.ActionCapability
+import com.akku.tracker.domain.model.OverlaySettings
 import com.akku.tracker.domain.model.BackgroundLiveTrackingMode
 import com.akku.tracker.domain.model.PowerProfile
 import com.akku.tracker.domain.model.ProviderMode
+import com.akku.tracker.system.BatteryOverlayController
 import com.akku.tracker.system.LiveTelemetryServiceController
 import com.akku.tracker.system.SnapshotScheduler
 import kotlinx.coroutines.Dispatchers
@@ -44,7 +47,9 @@ data class SettingsUiState(
     val isRunningDiagnostics: Boolean = false,
     val lastSnapshotReport: String? = null,
     val shizukuDiagnostics: ShizukuDiagnostics? = null,
-    val logEntries: List<AppLogEntry> = emptyList()
+    val logEntries: List<AppLogEntry> = emptyList(),
+    val pairedBluetoothDevices: List<PairedBluetoothDeviceInfo> = emptyList(),
+    val hasBluetoothPermission: Boolean = false
 )
 
 class SettingsViewModel(
@@ -60,20 +65,27 @@ class SettingsViewModel(
     private val isRunningDiagnosticsFlow = MutableStateFlow(false)
     private val lastSnapshotReportFlow = MutableStateFlow<String?>(null)
     private val shizukuDiagnosticsFlow = MutableStateFlow<ShizukuDiagnostics?>(null)
+    private val btDevicesFlow = MutableStateFlow<List<PairedBluetoothDeviceInfo>>(emptyList())
+    private val btPermFlow = MutableStateFlow(container.bluetoothInspector.hasConnectPermission())
 
     private val diagBundleFlow = combine(
         isRunningSnapshotFlow,
         isRunningDiagnosticsFlow,
         lastSnapshotReportFlow,
         shizukuDiagnosticsFlow,
-        AppLogger.entriesFlow
-    ) { runningSnap, runningDiag, snapReport, diag, logs ->
+        AppLogger.entriesFlow,
+        btDevicesFlow,
+        btPermFlow
+    ) { vals ->
+        @Suppress("UNCHECKED_CAST")
         DiagBundle(
-            isRunningSnapshot = runningSnap,
-            isRunningDiagnostics = runningDiag,
-            lastSnapshotReport = snapReport,
-            shizukuDiagnostics = diag,
-            logEntries = logs
+            isRunningSnapshot = vals[0] as Boolean,
+            isRunningDiagnostics = vals[1] as Boolean,
+            lastSnapshotReport = vals[2] as String?,
+            shizukuDiagnostics = vals[3] as ShizukuDiagnostics?,
+            logEntries = vals[4] as List<AppLogEntry>,
+            btDevices = vals[5] as List<PairedBluetoothDeviceInfo>,
+            hasBtPerm = vals[6] as Boolean
         )
     }
 
@@ -113,7 +125,9 @@ class SettingsViewModel(
             isRunningDiagnostics = diag.isRunningDiagnostics,
             lastSnapshotReport = diag.lastSnapshotReport,
             shizukuDiagnostics = diag.shizukuDiagnostics,
-            logEntries = diag.logEntries
+            logEntries = diag.logEntries,
+            pairedBluetoothDevices = diag.btDevices,
+            hasBluetoothPermission = diag.hasBtPerm
         )
     }.stateIn(
         scope = viewModelScope,
@@ -128,9 +142,48 @@ class SettingsViewModel(
     fun refreshPermissionsAndCapabilities() {
         usageAccessFlow.value = container.standardProvider.hasUsageAccessPermission()
         promotedStatusFlow.value = container.chargingLiveNotificationManager.canPostPromotedLiveUpdates()
+        refreshBluetoothDevices()
         viewModelScope.launch {
             container.shizukuBridge.awaitAvailability()
             capabilitiesFlow.value = container.shizukuPowerActionsManager.probeCapabilities()
+        }
+    }
+
+    fun refreshBluetoothDevices() {
+        val hasPerm = container.bluetoothInspector.hasConnectPermission()
+        btPermFlow.value = hasPerm
+        if (hasPerm) {
+            viewModelScope.launch(Dispatchers.IO) {
+                btDevicesFlow.value = container.bluetoothInspector.listPairedDevices()
+            }
+        } else {
+            btDevicesFlow.value = emptyList()
+        }
+    }
+
+    fun updateOverlaySettings(updated: OverlaySettings) {
+        viewModelScope.launch {
+            container.preferencesRepository.updateOverlaySettings(updated)
+            BatteryOverlayController.sync(appContext, updated)
+        }
+    }
+
+    fun setFullChargeReminderEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            container.preferencesRepository.setFullChargeReminderEnabled(enabled)
+        }
+    }
+
+    fun setBatteryInUseSinceMillis(millis: Long?) {
+        viewModelScope.launch {
+            container.preferencesRepository.setBatteryInUseSinceMillis(millis)
+        }
+    }
+
+    fun dismissDailyTipToday() {
+        viewModelScope.launch {
+            val todayIso = java.time.LocalDate.now().toString()
+            container.preferencesRepository.setDailyTipDismissedDate(todayIso)
         }
     }
 
@@ -343,7 +396,9 @@ class SettingsViewModel(
         val isRunningDiagnostics: Boolean,
         val lastSnapshotReport: String?,
         val shizukuDiagnostics: ShizukuDiagnostics?,
-        val logEntries: List<AppLogEntry>
+        val logEntries: List<AppLogEntry>,
+        val btDevices: List<PairedBluetoothDeviceInfo>,
+        val hasBtPerm: Boolean
     )
 
     class Factory(
