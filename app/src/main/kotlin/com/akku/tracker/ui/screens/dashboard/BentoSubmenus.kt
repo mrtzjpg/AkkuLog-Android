@@ -99,7 +99,6 @@ fun AllAppsSubmenu(
     onBrakeClick: (OverviewAppItem) -> Unit
 ) {
     BackHandler(onBack = onBack)
-    var sortExpanded by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
@@ -116,13 +115,48 @@ fun AllAppsSubmenu(
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        AllAppsSubmenuBody(
+            state = state,
+            onSelectTimeRange = onSelectTimeRange,
+            onSelectPowerContext = onSelectPowerContext,
+            onSelectUsageFilter = onSelectUsageFilter,
+            onSelectSort = onSelectSort,
+            onToggleMinorApps = onToggleMinorApps,
+            onAppClick = onAppClick,
+            onBrakeClick = onBrakeClick,
+            modifier = Modifier.padding(padding)
+        )
+    }
+}
+
+@Composable
+fun AllAppsSubmenuBody(
+    state: OverviewUiState,
+    onSelectTimeRange: (TimeRange) -> Unit,
+    onSelectPowerContext: (PowerContextFilter) -> Unit,
+    onSelectUsageFilter: (UsageFilter) -> Unit,
+    onSelectSort: (AppSortBy) -> Unit,
+    onToggleMinorApps: () -> Unit,
+    onAppClick: (String) -> Unit,
+    onBrakeClick: (OverviewAppItem) -> Unit,
+    modifier: Modifier = Modifier,
+    showHeaderTitle: Boolean = false
+) {
+    var sortExpanded by remember { mutableStateOf(false) }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (showHeaderTitle) {
+            item {
+                Text(
+                    text = stringResource(R.string.bento_app_usage),
+                    style = MaterialTheme.typography.headlineMedium
+                )
+            }
+        }
             // Time Range Pills (Aktuell / Heute / 7 Tage / 30 Tage / Gesamt)
             item {
                 Row(
@@ -336,7 +370,6 @@ fun AllAppsSubmenu(
                     }
                 }
             }
-        }
     }
 }
 
@@ -462,13 +495,47 @@ fun ShizukuActionsSubmenu(
             )
         }
     ) { padding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        ShizukuActionsSubmenuBody(
+            state = state,
+            onRefresh = onRefresh,
+            onRequestPermission = onRequestPermission,
+            onApplyProfile = onApplyProfile,
+            modifier = Modifier.padding(padding)
+        )
+    }
+}
+
+@Composable
+fun ShizukuActionsSubmenuBody(
+    state: SettingsUiState,
+    onRefresh: () -> Unit,
+    onRequestPermission: () -> Unit,
+    onApplyProfile: (PowerProfile) -> Unit,
+    modifier: Modifier = Modifier,
+    showHeaderTitle: Boolean = false
+) {
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        if (showHeaderTitle) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = stringResource(R.string.nav_actions),
+                        style = MaterialTheme.typography.headlineMedium
+                    )
+                    FilledTonalButton(onClick = onRefresh) {
+                        Text(stringResource(R.string.action_recheck))
+                    }
+                }
+            }
+        }
             if (state.shizukuAvailability != ShizukuAvailability.READY) {
                 item {
                     val (titleRes, descRes) = when (state.shizukuAvailability) {
@@ -579,7 +646,6 @@ fun ShizukuActionsSubmenu(
                     }
                 }
             }
-        }
     }
 }
 
@@ -611,13 +677,41 @@ fun DiagnosticsLogSubmenu(
             )
         }
     ) { padding ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
+        DiagnosticsLogSubmenuBody(
+            state = state,
+            onRunSnapshotNow = onRunSnapshotNow,
+            onRunShizukuDiagnostics = onRunShizukuDiagnostics,
+            onCopyLog = onCopyLog,
+            onExportLog = onExportLog,
+            onClearLog = onClearLog,
+            modifier = Modifier.padding(padding)
+        )
+    }
+}
+
+@Composable
+fun DiagnosticsLogSubmenuBody(
+    state: SettingsUiState,
+    onRunSnapshotNow: () -> Unit,
+    onRunShizukuDiagnostics: () -> Unit,
+    onCopyLog: () -> Unit,
+    onExportLog: () -> Unit,
+    onClearLog: () -> Unit,
+    modifier: Modifier = Modifier,
+    showHeaderTitle: Boolean = false
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        if (showHeaderTitle) {
+            Text(
+                text = stringResource(R.string.diag_section_title),
+                style = MaterialTheme.typography.headlineMedium
+            )
+        }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -724,7 +818,6 @@ fun DiagnosticsLogSubmenu(
                     }
                 }
             }
-        }
     }
 }
 

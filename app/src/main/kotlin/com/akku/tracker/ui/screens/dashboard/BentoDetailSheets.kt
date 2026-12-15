@@ -129,13 +129,64 @@ fun BentoPopupHost(
         sheetState = sheetState,
         containerColor = MaterialTheme.colorScheme.surface
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
+        BentoPopupContent(
+            popup = popup,
+            overviewState = overviewState,
+            healthSummary = healthSummary,
+            settingsState = settingsState,
+            appDetailViewModel = appDetailViewModel,
+            onSelectEtaMode = onSelectEtaMode,
+            onSetProviderMode = onSetProviderMode,
+            onRequestShizukuPermission = onRequestShizukuPermission,
+            onRefreshPermissions = onRefreshPermissions,
+            onOpenUsageAccess = onOpenUsageAccess,
+            onSetSnapshotInterval = onSetSnapshotInterval,
+            onSetLiveChargingNotif = onSetLiveChargingNotif,
+            onSetAnomalyAlerts = onSetAnomalyAlerts,
+            onSetTileOpensApp = onSetTileOpensApp,
+            onSetAmoledBlack = onSetAmoledBlack,
+            onSetAppLanguage = onSetAppLanguage,
+            onExportCsv = onExportCsv,
+            onExportJson = onExportJson,
+            onRestoreJson = onRestoreJson,
+            onSeedDemo = onSeedDemo,
+            onResetTracking = onResetTracking
+        )
+    }
+}
+
+@Composable
+fun BentoPopupContent(
+    popup: BentoPopup,
+    overviewState: OverviewUiState,
+    healthSummary: BentoHealthAndSessionSummary,
+    settingsState: SettingsUiState,
+    appDetailViewModel: AppDetailViewModel?,
+    onSelectEtaMode: (EtaMode) -> Unit,
+    onSetProviderMode: (ProviderMode) -> Unit,
+    onRequestShizukuPermission: () -> Unit,
+    onRefreshPermissions: () -> Unit,
+    onOpenUsageAccess: () -> Unit,
+    onSetSnapshotInterval: (Int) -> Unit,
+    onSetLiveChargingNotif: (Boolean) -> Unit,
+    onSetAnomalyAlerts: (Boolean) -> Unit,
+    onSetTileOpensApp: (Boolean) -> Unit,
+    onSetAmoledBlack: (Boolean) -> Unit,
+    onSetAppLanguage: (String) -> Unit,
+    onExportCsv: () -> Unit,
+    onExportJson: () -> Unit,
+    onRestoreJson: () -> Unit,
+    onSeedDemo: () -> Unit,
+    onResetTracking: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
             when (popup) {
                 BentoPopup.BatteryInfo -> BatteryInfoSheetBody(
                     overviewState = overviewState,
@@ -199,8 +250,7 @@ fun BentoPopupHost(
                 )
             }
 
-            Spacer(Modifier.height(20.dp))
-        }
+        Spacer(Modifier.height(20.dp))
     }
 }
 
