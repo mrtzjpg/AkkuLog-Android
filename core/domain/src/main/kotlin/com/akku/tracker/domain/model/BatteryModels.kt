@@ -128,6 +128,81 @@ data class LiveWindowStats(
     val hadDozeOrPauseGap: Boolean = false
 )
 
+enum class DeviceEventType {
+    HIGH_TEMP,
+    NORMAL_TEMP,
+    BATTERY_FULL,
+    BATTERY_LOW,
+    LEVEL_CHANGED,
+    SCREEN_STATUS,
+    CHARGING_STATE
+}
+
+@Serializable
+data class DeviceEventRecord(
+    val id: Long = 0L,
+    val timestampMillis: Long,
+    val batteryPercent: Int,
+    val isCharging: Boolean,
+    val eventType: DeviceEventType,
+    val detailText: String = ""
+)
+
+@Serializable
+data class IdleLogEntry(
+    val id: Long = 0L,
+    val timestampMillis: Long,
+    val enteringIdle: Boolean = true,
+    val batteryPercent: Int = 0
+)
+
+@Serializable
+data class OverlaySettings(
+    val allInOneEnabled: Boolean = false,
+    val showLevel: Boolean = false,
+    val showCurrent: Boolean = false,
+    val showPower: Boolean = false,
+    val showVoltage: Boolean = false,
+    val showTemp: Boolean = false,
+    val onlyWhileGaming: Boolean = false,
+    val portraitXPercent: Int = 90,
+    val portraitYPercent: Int = 5,
+    val landscapeXPercent: Int = 90,
+    val landscapeYPercent: Int = 5,
+    val oledPixelShift: Boolean = true,
+    val useSystemColor: Boolean = true,
+    val customColorArgb: Long = 0xFF3F6900L
+) {
+    val anyOverlayEnabled: Boolean
+        get() = allInOneEnabled || showLevel || showCurrent || showPower || showVoltage || showTemp
+}
+
+@Serializable
+data class ChargingWearSummary(
+    val classicCyclesUsed: Double = 0.0,
+    val weightedWearCycles: Double = 0.0,
+    val qualityTrendPoints: List<Pair<String, Float>> = emptyList(),
+    val qualifyingSessionsCount: Int = 0,
+    val totalChargedPercent: Int = 0,
+    val totalChargedMah: Double = 0.0,
+    val lastFullChargeMillis: Long? = null
+)
+
+@Serializable
+data class ActivityTimelineSpan(
+    val startFraction: Float,
+    val endFraction: Float
+)
+
+@Serializable
+data class DeviceStateTimeline(
+    val screenOnSpans: List<ActivityTimelineSpan> = emptyList(),
+    val screenOffSpans: List<ActivityTimelineSpan> = emptyList(),
+    val deepSleepSpans: List<ActivityTimelineSpan> = emptyList(),
+    val awakeOffSpans: List<ActivityTimelineSpan> = emptyList(),
+    val chargingSpans: List<ActivityTimelineSpan> = emptyList()
+)
+
 enum class ThermalDrainCause {
     APP_LOAD,
     CHARGING_HEAT,
